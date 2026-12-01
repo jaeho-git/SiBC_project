@@ -247,7 +247,7 @@ def fig_transitions():
 
 def fig_forest():
 	fig, axes = plt.subplots(1, 2, figsize=(8, 8), sharey=True)
-	for ax, key, title in zip(axes, ["irs", "mrs"], ["A  Integrated risk rank (IRS)", "B  Medical risk rank (MRS)"]):
+	for ax, key, title in zip(axes, ["irs", "mrs"], ["A  Integrated risk score (IRS) ranks", "B  Medical risk score (MRS) ranks"]):
 		t = DT[key].set_index("disease").reindex(A3.DIS); yy = np.arange(len(t))[::-1]
 		ax.axvline(1, color="#888888", lw=0.8)
 		for yv, (d, r) in zip(yy, t.iterrows()):
@@ -309,7 +309,7 @@ def fig_supp():
 		draw_ci(ax, r.rr_lo, r.rr_hi, yv)
 		ax.plot(r.rr, yv, "o", ms=5, mfc=C_HI if r.q < 0.05 else "white", mec="#333333")
 	ax.set_xscale("log"); ax.set_xlim(0.1, 10); logticks(ax); ax.set_yticks(yy); ax.set_yticklabels([EN[d] for d in A3.DIS], fontsize=7)
-	ax.set_xlabel("Risk ratio, high vs low engagement"); ax.set_title("Lifestyle risk rank (LRS), changed input only", fontsize=9, loc="left")
+	ax.set_xlabel("Risk ratio, high vs low engagement"); ax.set_title("Lifestyle risk score (LRS) ranks, changed input only", fontsize=9, loc="left")
 	fig.tight_layout(); savefig(fig, "figS4_forest_lrs.png")
 	# S5 sensitivity forest
 	t = REP.copy(); yy = np.arange(len(t))[::-1]

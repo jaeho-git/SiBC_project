@@ -85,7 +85,10 @@ def fig_trajectories():
 	w["gap"] = pd.to_datetime(w["날짜"]).isin(gapd)
 	for g, c in [(1, HI), (0, LO)]:
 		sh = w[w.g == g].groupby("day").gap.mean().reindex(range(-14, 56)).fillna(0)
-		astrip.bar(sh.index + (0.2 if g == 1 else -0.2), 100 * sh.values, width=0.4, color=c, lw=0)
+		astrip.bar(sh.index + (0.2 if g == 1 else -0.2), 100 * sh.values, width=0.4, color=c, lw=0, hatch=None if g == 1 else "////", edgecolor="white")
+	from matplotlib.patches import Patch
+	astrip.legend(handles=[Patch(facecolor=HI, label="High engagement"), Patch(facecolor=LO, hatch="////", edgecolor="white", label="Low engagement (hatched)")],
+	              loc="upper left", ncol=2, fontsize=6.5, frameon=False)
 	astrip.set_ylabel("Wear days\nin gap, %", fontsize=7.5); astrip.set_ylim(0, 100); astrip.set_yticks([0, 50, 100])
 	FS.panel(astrip, "C", "Session-record collection gap (days treated as missing in B)")
 	plt.setp(astrip.get_xticklabels(), visible=False)

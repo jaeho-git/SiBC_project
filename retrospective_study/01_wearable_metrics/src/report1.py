@@ -131,7 +131,7 @@ w, _ps_ok = A1.ps_fit(U, A1.A, np.ones(len(U)))
 hi = A1.A == 1
 T1V = [("Age, years", "age", "mean"), ("Female", "female", "pct"), ("Registered outside the most common quarter", "q_other", "pct"),
        ("Days from registration to time 0", "t0_days", "med"), ("Login days before time 0", "pre_login", "med"),
-       ("Platform 20301105 (watch)", "plat1105", "pct"), ("Platform 20301102", "plat1102", "pct"), ("Baseline wear days (of 14)", "base_wear", "med"),
+       ("Platform type B", "plat1105", "pct"), ("Platform type C", "plat1102", "pct"), ("Baseline watch-wear days (of 14)", "base_wear", "med"),
        ("Login days in the 28-day exposure window", "exp", "med")]
 t1 = []
 for lab, v, kind in T1V:
@@ -307,7 +307,7 @@ def fig_ps():
 	a2.axvline(0, color="#888888", lw=0.7); a2.axvline(0.1, color="#BBBBBB", lw=0.7, ls=":"); a2.axvline(-0.1, color="#BBBBBB", lw=0.7, ls=":")
 	a2.plot(t.smd_before, yy, "o", mfc="white", mec="#333333", ms=4, label="Before weighting"); a2.plot(t.smd_after, yy, "o", color="#333333", ms=4, label="After weighting")
 	a2.set_yticks(yy); a2.set_yticklabels([v.replace("Registered outside the most common quarter", "Outside the most common quarter") for v in t.variable], fontsize=6.5)
-	a2.set_xlabel("Standardized mean difference"); a2.legend(frameon=False, fontsize=6.5, loc="lower right"); a2.set_title("B", loc="left")
+	a2.set_xlabel("Standardized mean difference"); a2.legend(frameon=False, fontsize=6.5, loc="upper center", bbox_to_anchor=(0.5, -0.17), ncol=2); a2.set_title("B", loc="left")
 	fig.tight_layout(); savefig(fig, "figS2_ps_balance.png")
 
 

@@ -60,7 +60,7 @@ if STUDY == "01":
 	ORDER = ["steps", "active_min", "weight", "fat_pct", "muscle", "sbp", "dbp", "sleep_min", "spo2", "grip"]
 	INFER = ORDER[:-1]
 	LAB = {"steps": "Steps/day", "active_min": "Exercise min/wear day", "weight": "Weight, kg", "fat_pct": "Body fat, %", "muscle": "Skeletal muscle, kg",
-	       "sbp": "Systolic BP, mm Hg", "dbp": "Diastolic BP, mm Hg", "sleep_min": "Sleep min/day", "spo2": "SpO2, %", "grip": "Grip, kg"}
+	       "sbp": "Systolic BP, mm Hg", "dbp": "Diastolic BP, mm Hg", "sleep_min": "Sleep, min/night", "spo2": "SpO2, %", "grip": "Grip, kg"}
 	tab = MV.ci_table(R["point"], part("mv"), R["factors"])
 	tab["P"] = [S.wald_p(e, s) for e, s in zip(tab.est, tab.se)]
 	perms = R["perm"]
@@ -165,12 +165,12 @@ if STUDY == "01":
 		for e in col:
 			m = (t.exposure == e).values
 			ax.vlines(x[m], t.lo[m], t.hi[m], color=col[e], lw=0.6, alpha=0.6)
-			ax.scatter(x[m], t.est[m], s=9, color=col[e], zorder=3, label={"login": "Login days", "login_s1": "Login days without suspect days", "action": "Feature-use days"}[e])
+			ax.scatter(x[m], t.est[m], s=10, color=col[e], marker={"login": "o", "login_s1": "s", "action": "^"}[e], zorder=3, label={"login": "Login days", "login_s1": "Login days without suspect days", "action": "Feature-use days"}[e])
 		pm = ((t.exposure == "login") & (t.contrast == "median") & (t.estimator == "dr") & (t["sample"] == "all")).values
 		ax.scatter(x[pm], t.est[pm], s=46, marker="D", facecolor="white", edgecolor=FS.INK, lw=1.1, zorder=4, label="Primary analysis")
 		ax.set_title(LAB[k], loc="left", fontsize=8.5); ax.set_xticks([])
 		c = main_cur.loc[k]
-		ax.text(0.02, 0.97, f"{int(c.n_reported)} specs; CI>0: {int(c.n_pos)}, CI<0: {int(c.n_neg)}\nexploratory permutation summary P={c.perm_p_count:.2f}", transform=ax.transAxes, va="top", fontsize=6.8, color=FS.INK2)
+		ax.text(0.02, 0.97, f"{int(c.n_reported)} specs; CI>0: {int(c.n_pos)}, CI<0: {int(c.n_neg)}", transform=ax.transAxes, va="top", fontsize=6.8, color=FS.INK2)
 	axes.flat[0].legend(loc="lower right", fontsize=6.2, handletextpad=0.2)
 	fig.supxlabel("Specifications ordered by estimate", fontsize=8.5); fig.supylabel("Adjusted difference (high minus low; 75th minus 25th percentile)", fontsize=8.5)
 	fig.tight_layout(); save(fig, "figS6_multiverse.png")
@@ -264,9 +264,9 @@ if STUDY == "02":
 		ax.axvline(v, color=FS.MUTED, lw=0.8, ls=(0, (3, 2)))
 	ax.axvline(0, color=FS.INK2, lw=0.8)
 	ax.set_yticks(range(len(order))); ax.set_yticklabels([LABI.get(x, x) for x in order["item"]])
-	ax.set_xlabel("z of the adjusted difference in login days (estimate / bootstrap SE)")
-	ax.text(0.01, 0.995, f"{JOINT['specs_reported']} specifications; |z|>1.96: {JOINT['specs_nominal_p05']} (permutation mean {JOINT['specs_nominal_perm_mean']:.0f}, P={JOINT['p_specs']:.2f})\n"
-	        f"paths with any q<.05: {JOINT['paths_any_q05']} of {JOINT['paths']} (P={JOINT['p_paths']:.2f}); P: exploratory permutation summary. Diamond: primary analysis",
+	ax.set_xlabel("z statistic (adjusted difference in engagement days / bootstrap SE)")
+	ax.text(0.01, 0.995, f"{JOINT['specs_reported']} specifications; |z|>1.96: {JOINT['specs_nominal_p05']} (exploratory permutation mean {JOINT['specs_nominal_perm_mean']:.0f})\n"
+	        f"paths with any q<.05: {JOINT['paths_any_q05']} of {JOINT['paths']}. Diamond: primary analysis",
 	        transform=ax.transAxes, ha="left", va="top", fontsize=6.8, color=FS.INK2)
 	save(fig, "figS6_multiverse.png")
 
@@ -361,17 +361,17 @@ if STUDY == "03":
 	sig = (t.lo > 0) | (t.hi < 0)
 	sig = sig.values
 	ax.vlines(x, 100 * t.lo.values, 100 * t.hi.values, color=FS.NEUTRAL, lw=0.3, alpha=0.6, zorder=1)
-	ax.scatter(x[~sig], 100 * t.est.values[~sig], s=7, color=FS.S03["high"], lw=0, zorder=3, label="95% CI includes 0")
-	ax.scatter(x[sig], 100 * t.est.values[sig], s=7, color=FS.S03["low"], lw=0, zorder=3, label="95% CI excludes 0")
+	ax.scatter(x[~sig], 100 * t.est.values[~sig], s=9, marker="o", facecolor="white", edgecolor=FS.S03["high"], lw=0.6, zorder=3, label="95% CI includes 0 (open circles)")
+	ax.scatter(x[sig], 100 * t.est.values[sig], s=9, marker="^", color=FS.S03["low"], lw=0, zorder=3, label="95% CI excludes 0 (filled triangles)")
 	pm = t.spec.apply(lambda s: s == ("login", "median", "dr", "bands5", "all", "iso_shift")).values
 	ax.scatter(x[pm], 100 * t.est[pm], s=50, marker="D", facecolor="white", edgecolor=FS.INK, lw=1.1, zorder=4, label="Primary analysis")
 	ax.set_ylabel("Difference in proportion moving down, pp"); ax.legend(loc="upper left", fontsize=7)
-	ax.text(0.99, 0.03, f"{len(t)} specifications; CI excludes 0: {int(sig.sum())}; exploratory permutation summary P={c0.perm_p_count:.2f} (count), {c0.perm_p_median:.2f} (median)", transform=ax.transAxes, ha="right", fontsize=7, color=FS.INK2)
+	ax.text(0.99, 0.03, f"{len(t)} specifications; CI excludes 0: {int(sig.sum())}", transform=ax.transAxes, ha="right", fontsize=7, color=FS.INK2)
 	rows, labels = [], []
 	LEV = {"exposure": ["login", "login_s1", "action"], "contrast": ["median", "tertile", "continuous"], "estimator": ["dr", "reg", "ipw", "ow"],
 	       "outcome": ["bands5", "bands3", "bands10", "shift10", "incl_lowest"], "diseases": ["all", "pass18"], "crosswalk": ["iso_shift", "iso_clip", "linear", "equip"]}
 	NAME = {"login": "Login days", "login_s1": "Login, no suspect days", "action": "Feature-use days", "median": "Median split", "tertile": "Top vs bottom third",
-	        "continuous": "Continuous", "dr": "IPTW + outcome model", "reg": "Outcome model", "ipw": "IPTW only", "ow": "Overlap weights", "bands5": "5 bands",
+	        "continuous": "Continuous", "dr": "IPTW + outcome model", "reg": "Outcome model", "ipw": "IPTW with baseline band terms", "ow": "Overlap weights", "bands5": "5 bands",
 	        "bands3": "3 bands", "bands10": "10 bands", "shift10": "Boundaries +10", "incl_lowest": "Lowest band included", "all": "All diseases", "pass18": "18 diseases",
 	        "iso_shift": "Isotonic, shift", "iso_clip": "Isotonic, clip", "linear": "Linear", "equip": "Equipercentile"}
 	yy = 0

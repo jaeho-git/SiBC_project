@@ -355,7 +355,7 @@ def fig_sensitivity():
 	axes[0].set_yticks(yy); axes[0].set_yticklabels([EN[i] for i in A2.ITEMS], fontsize=6.5)
 	fig.text(0.01, 0.034, "Adjusted difference in login days (out of 28). Alternative cutoffs: BMI>=30, BP>=140/90, glucose>=126, total cholesterol>=240, LDL>=160,",
 	         fontsize=6.5)
-	fig.text(0.01, 0.014, "triglycerides>=200, urine protein including trace (rows keep the main labels). No line: CI not reported (<900 valid resamples). Rule 2: Table S6.",
+	fig.text(0.01, 0.014, "triglycerides>=200, urine protein including trace (rows keep the main labels). No line: CI not reported (<900 valid resamples). Rule 2 results: Table S4.",
 	         fontsize=6.5)
 	fig.tight_layout(rect=(0, 0.055, 1, 1)); savefig(fig, "figS2_sensitivity.png")
 

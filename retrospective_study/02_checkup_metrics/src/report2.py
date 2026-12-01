@@ -366,7 +366,7 @@ def fig_spline():
 		return
 	R = pd.read_csv(f)
 	its = [i for i in A2.ITEMS if i in set(R.item)]
-	unit = {"height": "cm", "weight": "kg", "bmi": "kg/m2", "waist": "cm", "sbp": "mmHg", "dbp": "mmHg", "fbg": "mg/dL", "tc": "mg/dL", "hdl": "mg/dL",
+	unit = {"height": "cm", "weight": "kg", "bmi": "kg/m2", "waist": "cm", "sbp": "mm Hg", "dbp": "mm Hg", "fbg": "mg/dL", "tc": "mg/dL", "hdl": "mg/dL",
 	        "ldl": "mg/dL", "tg": "mg/dL", "hb": "g/dL", "ast": "U/L", "alt": "U/L", "ggt": "U/L", "cr": "mg/dL", "gfr": "mL/min/1.73m2"}
 	name = {"height": "Height", "weight": "Weight", "bmi": "BMI", "waist": "Waist", "sbp": "Systolic BP", "dbp": "Diastolic BP", "fbg": "Fasting glucose",
 	        "tc": "Total cholesterol", "hdl": "HDL", "ldl": "LDL", "tg": "Triglycerides", "hb": "Haemoglobin", "ast": "AST", "alt": "ALT", "ggt": "GGT",

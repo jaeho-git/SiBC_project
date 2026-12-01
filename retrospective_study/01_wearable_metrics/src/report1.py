@@ -26,13 +26,13 @@ U = A1.U
 C_HI, C_LO = "#0072B2", "#D55E00"
 plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 9, "axes.spines.top": False, "axes.spines.right": False})
 EN = {"steps": "Steps per day", "active_min": "Exercise minutes per wear day", "weight": "Weight, kg", "fat_pct": "Body fat, %",
-      "muscle": "Skeletal muscle mass, kg", "sbp": "Systolic BP, mmHg", "dbp": "Diastolic BP, mmHg", "sleep_min": "Sleep, minutes per night",
+      "muscle": "Skeletal muscle mass, kg", "sbp": "Systolic BP, mm Hg", "dbp": "Diastolic BP, mm Hg", "sleep_min": "Sleep, minutes per night",
       "spo2": "SpO2, %", "grip": "Grip strength, kg"}
 KO = {"steps": "걸음(보/일)", "active_min": "운동(분/착용일)", "weight": "체중(kg)", "fat_pct": "체지방률(%)", "muscle": "골격근량(kg)",
       "sbp": "수축기 혈압(mmHg)", "dbp": "이완기 혈압(mmHg)", "sleep_min": "수면(분/일)", "spo2": "산소포화도(%)", "grip": "악력(kg)"}
 FIG = {}
 SHORT = {"steps": "Steps/day", "active_min": "Exercise min/wear day", "weight": "Weight, kg", "fat_pct": "Body fat, %", "muscle": "Muscle mass, kg",
-         "sbp": "Systolic BP, mmHg", "dbp": "Diastolic BP, mmHg", "sleep_min": "Sleep, min/night", "spo2": "SpO2, %", "grip": "Grip, kg"}
+         "sbp": "Systolic BP, mm Hg", "dbp": "Diastolic BP, mm Hg", "sleep_min": "Sleep, min/night", "spo2": "SpO2, %", "grip": "Grip, kg"}
 DIR = {"steps": "\u2191", "active_min": "\u2191", "weight": "\u00b1", "fat_pct": "\u00b1", "muscle": "\u2191", "sbp": "\u00b1", "dbp": "\u00b1",
        "sleep_min": "\u00b1", "spo2": "\u2191", "grip": "\u2191"}
 

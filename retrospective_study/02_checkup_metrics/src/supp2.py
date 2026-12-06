@@ -4,7 +4,10 @@
 B1  Checkup linkage and personalization completeness at a landmark (day 7; also day 0 and day 14 after registration):
     states = checkup record entered in the service (entry date) x complete IRS calculated (study 03 definition);
     outcome = login days on the 28 days after the landmark; beta-binomial regression with standardized state means.
-    Model 2 adds other onboarding steps (first wearable upload, lifestyle answers in an IRS calculation).
+    Model 2 adds another onboarding step (lifestyle answers in an IRS calculation). A first wearable upload was removed
+    from model 2 after the first run because the recorded upload dates could not reliably identify first receipt. The
+    lag pattern was consistent with repeated uploads of a rolling window of about 30 days, with each record retaining
+    its last re-upload date.
 B2  Longer engagement among the 02 analysis users with 90 days of observation: login days on days 1-90 and a 14-day
     lapse by day 90 against the out-of-range count (11 panel items); weekly active share (descriptive); and the
     linkage-group comparison of robust2.py extended to 90 days.
@@ -64,8 +67,6 @@ I["mode"] = I["mode"].astype(str)
 I["complete"] = I["mode"].isin(["1", "4"]) & I.meas.astype(bool) & I.life_h.notna()
 FIRST_IRS = I[I.complete].groupby("user_id").t.min().dt.normalize()
 FIRST_LIFE = I[I.life_h.notna()].groupby("user_id").t.min().dt.normalize()
-SO = pd.read_csv(ROOT / "01_wearable_metrics/00_Data/extract_20261120/check_step_origin.csv", parse_dates=["ins_d"])
-FIRST_WEAR = SO.groupby("user_id").ins_d.min()
 LANDMARKS = [7, 0, 14]
 STATES = ["neither", "link_only", "both", "irs_only"]
 
@@ -80,8 +81,6 @@ def b1_frame(L):
 	if TEST:
 		p = rng_test.permutation(len(f)); link, irs = link[p], irs[p]
 	f["state"] = np.select([link & irs, link & ~irs, ~link & irs], ["both", "link_only", "irs_only"], "neither")
-	f["wear"] = np.nan_to_num((f.index.map(FIRST_WEAR).values <= day.values).astype(float))
-	fw = f.index.map(FIRST_WEAR).values; f.loc[pd.isna(fw), "wear"] = 0.0
 	fl = f.index.map(FIRST_LIFE).values
 	f["life"] = np.where(pd.isna(fl), 0.0, (fl <= day.values).astype(float))
 	f["prior"] = login_count(f.index, f.d0, 0, L)
@@ -97,7 +96,7 @@ def b1_fit(f, cnt, model):
 	G = np.column_stack([(f.state == s).astype(float).values for s in STATES[1:]])
 	cov = [f[R2.LCOV].values.astype(float)] + ([f[["prior"]].values] if f.prior.nunique() > 1 else [])
 	if model == 2:
-		cov.append(f[["wear", "life"]].values)
+		cov.append(f[["life"]].values)
 	Z = np.column_stack([G] + cov)
 	Z = Z[:, S.independent_columns(Z[sel], protect=3)]
 	Xc = S.add_const(Z[sel]); y = f.y.values[sel].astype(float); w = cnt[sel].astype(float)
@@ -124,7 +123,7 @@ def b1_describe():
 	out = {}
 	for L, f in B1F.items():
 		g = f.groupby("state")
-		out[L] = pd.DataFrame({"n": g.size(), "y_median": g.y.median(), "prior_median": g.prior.median(), "wear": g.wear.mean(), "life": g.life.mean(),
+		out[L] = pd.DataFrame({"n": g.size(), "y_median": g.y.median(), "prior_median": g.prior.median(), "life": g.life.mean(),
 		                       "age_mean": g.age.mean()}).reindex(STATES)
 	return out
 

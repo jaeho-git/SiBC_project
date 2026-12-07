@@ -155,3 +155,36 @@ where (select 1 from discovery.disc_lifelog_user_heartrate h
        limit 1) is not null
 group by 1, 2;
 -- @end
+
+-- Upload-day extracts added for the study 01 restructuring (app-dependent synchronization). User x KST day aggregates only.
+-- The upload day is disc_lifelog_user_info.ins_dt of the batch that holds the record; when a record is re-uploaded, only the
+-- retained batch is visible, so these describe retained upload days, not every synchronization.
+
+-- @extract sleep_origin
+-- sleep_origin.csv: user x KST sleep-end day x KST upload day, source rows
+select i.user_id, (s.total_measure_end_dt at time zone 'Asia/Seoul')::date d, (i.ins_dt at time zone 'Asia/Seoul')::date ins_d, count(*) n
+from discovery.disc_lifelog_user_sleep s join discovery.disc_lifelog_user_info i using (user_lifelog_sn)
+group by 1, 2, 3;
+-- @end
+
+-- @extract activity_origin
+-- activity_origin.csv: user x KST session-start day x KST upload day, source rows
+select i.user_id, (coalesce(a.measured_start_dt, a.measured_dt) at time zone 'Asia/Seoul')::date d, (i.ins_dt at time zone 'Asia/Seoul')::date ins_d, count(*) n
+from discovery.disc_lifelog_user_activity a join discovery.disc_lifelog_user_info i using (user_lifelog_sn)
+group by 1, 2, 3;
+-- @end
+
+-- @extract oxygen_origin
+-- oxygen_origin.csv: user x KST measurement day x KST upload day, source rows
+select i.user_id, (o.measured_dt at time zone 'Asia/Seoul')::date d, (i.ins_dt at time zone 'Asia/Seoul')::date ins_d, count(*) n
+from discovery.disc_lifelog_user_oxygen_saturation o join discovery.disc_lifelog_user_info i using (user_lifelog_sn)
+group by 1, 2, 3;
+-- @end
+
+-- @extract upload_days
+-- upload_days.csv: user x KST upload day, number of retained lifelog batches of any type (heart rate included; the
+-- heart-rate table itself is not read)
+select i.user_id, (i.ins_dt at time zone 'Asia/Seoul')::date ins_d, count(*) n
+from discovery.disc_lifelog_user_info i
+group by 1, 2;
+-- @end

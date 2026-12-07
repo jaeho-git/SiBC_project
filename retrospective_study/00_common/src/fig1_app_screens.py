@@ -156,7 +156,7 @@ def draw_study(study, paths, out, draft=False):
 			        bbox=dict(boxstyle="circle,pad=0.28", fc=cfg["accent"] if LAYOUT[n]["markers"].get(m) else "#d03b3b",
 			                  ec="white", lw=1.3))
 		ax.set_xlim(0, W); ax.set_ylim(H, 0); ax.axis("off")
-		fig.text(x0 / fig_w, (fig_h - 0.12) / fig_h, f"{'ABC'[k]}  {title}", ha="left", va="top", fontsize=9.5,
+		fig.text(x0 / fig_w, (fig_h - 0.12) / fig_h, f"{('abc' if study == '02' else 'ABC')[k]}  {title}", ha="left", va="top", fontsize=9.5,
 		         fontweight="bold", color=FS.INK)
 	if unplaced and not draft:
 		plt.close(fig)

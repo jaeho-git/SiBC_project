@@ -123,7 +123,7 @@ def fig_screen():
 	from matplotlib.lines import Line2D
 	hd = [Line2D([], [], marker=mk, ls="", ms=6, mfc=FS.S02_ITEM, mec="white", label=dom) for dom, mk in MARK.items()]
 	a1.legend(handles=hd, loc="upper left", fontsize=7, title="Domain (marker area grows with users out of range;\nheight and weight per SD, fixed size)", title_fontsize=7, bbox_to_anchor=(0, 0.9))
-	FS.panel(a1, "A", f"{len(t)} tested checkup items")
+	FS.panel(a1, "a", f"{len(t)} tested checkup items")
 	# B: count of out-of-range components
 	E = pd.read_pickle(OUT / "est_point.pkl")
 	Bt = [b for b in pd.read_pickle(OUT / "est_boot.pkl") if "error" not in b]
@@ -141,7 +141,7 @@ def fig_screen():
 	a2.set_xticks(g); a2.set_xticklabels([str(i) for i in g[:-1]] + ["7+"]); a2.set_ylim(8, 22)
 	a2.set_xlabel("Out-of-range components among 11 panel items"); a2.set_ylabel("Login days on days 1-28")
 	a2.legend(loc="upper right", fontsize=7)
-	FS.panel(a2, "B", f"Out-of-range count (n={int(ok.sum())})")
+	FS.panel(a2, "b", f"Out-of-range count (n={int(ok.sum())})")
 	save(fig, "fig4_item_screen.png")
 	return dict(m=len(t), p_bh1=p_bh1)
 

@@ -75,7 +75,7 @@ def fig_engagement():
 	a1.set_xlabel("Login days on days 1-28"); a1.set_ylabel("Users")
 	a1.annotate(f"28 days: {obs[28]} observed,\n{bb[28]:.0f} expected", (28, obs[28]), xytext=(-8, 4), textcoords="offset points", ha="right", fontsize=7, color=FS.INK2)
 	a1.legend(loc="upper left", fontsize=7.2, bbox_to_anchor=(0.0, 1.0))
-	FS.panel(a1, "A", f"Analyzed users (n={len(y)})")
+	FS.panel(a1, "a", f"Analyzed users (n={len(y)})")
 	FS.hgrid(a2)
 	res = {}
 	for lab, col, ls, dy in [("Baseline checkup", FS.S02["valid"], "-", 9), ("Checkup outside the window", FS.S02["outside"], (0, (5, 2)), -7),
@@ -88,7 +88,7 @@ def fig_engagement():
 		a2.text(28.6, 100 * sh.values[-1] + dy, f"{lab}\n(n={len(users)}; median {yd.median():.0f} days)", fontsize=7, va="center", color=FS.INK)
 	a2.set_xlim(1, 28); a2.set_ylim(0, 100); a2.set_xticks([1, 7, 14, 21, 28])
 	a2.set_xlabel("Day after registration"); a2.set_ylabel("Users logging in, %")
-	FS.panel(a2, "B", "Common cohort by checkup linkage")
+	FS.panel(a2, "b", "Common cohort by checkup linkage")
 	save(fig, "fig3_engagement_profile.png")
 	return dict(theta=float(th), rho=float(1 / (1 + th)), obs0=int(obs[0]), bb0=float(bb[0]), bi0=float(bi[0]), obs28=int(obs[28]), bb28=float(bb[28]),
 	            bi28=float(bi[28]), groups=res)
@@ -105,8 +105,8 @@ def fig_screen():
 	p_bh1 = 0.05 / len(t)  # first Benjamini-Hochberg critical value (.05 / m)
 	a1.axhline(-np.log10(0.05), color=FS.MUTED, lw=0.8, ls=(0, (3, 2)))
 	a1.axhline(-np.log10(p_bh1), color=FS.INK2, lw=0.9)
-	a1.text(-6.9, -np.log10(0.05) + 0.04, "P = .05", fontsize=7, color=FS.MUTED, va="bottom")
-	a1.text(6.9, -np.log10(p_bh1) + 0.04, f"First Benjamini-Hochberg critical value, .05/{len(t)} = {p_bh1:.4f}".replace("0.", ".", 1).replace("= 0.", "= ."), fontsize=7, color=FS.INK2, va="bottom", ha="right")
+	a1.text(-6.9, -np.log10(0.05) + 0.04, "P = 0.05", fontsize=7, color=FS.MUTED, va="bottom")
+	a1.text(6.9, -np.log10(p_bh1) + 0.04, f"First Benjamini-Hochberg critical value, 0.05/{len(t)} = {p_bh1:.4f}", fontsize=7, color=FS.INK2, va="bottom", ha="right")
 	for dom, mk in MARK.items():
 		s = t[t.dom == dom]
 		size = np.where(s["item"].isin(["height", "weight"]), 40, 18 + 1.4 * s.n_abn.fillna(0))
@@ -163,7 +163,7 @@ def fig_design():
 	a1 = fig.add_axes([0.0, 0.36, 0.55, 0.63]); a4 = fig.add_axes([0.63, 0.75, 0.25, 0.22]); a2 = fig.add_axes([0.63, 0.42, 0.25, 0.22])
 	a5 = fig.add_axes([0.40, 0.05, 0.42, 0.26])
 	a1.set_xlim(0, 100); a1.set_ylim(0, 100); a1.axis("off")
-	a1.text(0, 99, "A", fontsize=11, fontweight="bold", va="top")
+	a1.text(0, 99, "a", fontsize=11, fontweight="bold", va="top")
 	main = [(f"Common cohort\nn={n_c}", 88), (f"Any valid health checkup\nn={n_valid}", 63), (f"Baseline checkup within 24 months\nbefore registration, n={n_base}", 38),
 	        (f"Analyzed\nn={n_an}; {med(g.index.isin(U.index))}", 13)]
 	side = [(f"No valid checkup, n={int((g == 'No valid checkup').sum())}\n{med(g == 'No valid checkup')}", FS.S02["none"]),
@@ -188,7 +188,7 @@ def fig_design():
 	a2.hist(k / 30.44, bins=np.arange(0, 24.5, 1), color=FS.S02["valid"], edgecolor="white", lw=0.6)
 	a2.set_xlim(0, 24); a2.set_xticks([0, 6, 12, 18, 24])
 	a2.set_xlabel("Months from the baseline checkup to registration"); a2.set_ylabel("Users")
-	FS.panel(a2, "C", "Timing of the baseline checkup")
+	FS.panel(a2, "c", "Timing of the baseline checkup")
 	a2.text(0.98, 0.97, f"Same day as registration: {int((k == 0).sum())}\nEntered into the service by\nthe registration day: {int((lag <= 0).sum())} of {len(lag)}",
 	        transform=a2.transAxes, ha="right", va="top", fontsize=7, color=FS.INK2)
 	# B: daily logins in the common cohort by checkup linkage
@@ -202,7 +202,7 @@ def fig_design():
 		a4.plot(sh.index, 100 * sh.values, color=col, ls=ls, lw=1.8)
 		a4.text(28.8, 100 * sh.values[-1] + dy, f"{short}\n(n={len(users)})", fontsize=6.8, va="center", color=FS.INK)
 	a4.set_xlim(1, 28); a4.set_ylim(0, 100); a4.set_xticks([1, 7, 14, 21, 28]); a4.set_xlabel("Day after registration"); a4.set_ylabel("Users logging in, %")
-	FS.panel(a4, "B", "Common cohort by checkup linkage")
+	FS.panel(a4, "b", "Common cohort by checkup linkage")
 	linkage_contrasts(a5, g)
 	save(fig, "fig2_design_flow.png")
 
@@ -239,7 +239,7 @@ def linkage_contrasts(ax, g):
 	ax.tick_params(axis="y", length=0)
 	ax.set_xlabel("Adjusted difference in days, days 1 to 28 after registration")
 	ax.text(1.01, -0.55, "Beta-binomial, days (95% CI)", transform=ax.get_yaxis_transform(), fontsize=6.8, color=FS.INK2)
-	FS.panel(ax, "D", "Adjusted differences by checkup linkage (post hoc)")
+	FS.panel(ax, "d", "Adjusted differences by checkup linkage (post hoc)")
 	from matplotlib.lines import Line2D
 	ax.legend(handles=[Line2D([], [], marker="o", ls="-", color=FS.INK2, label="Beta-binomial (95% CI)"),
 	                   Line2D([], [], marker="s", ls="", mfc="white", mec=FS.INK2, label="Quasi-binomial"),
@@ -279,7 +279,7 @@ def fig_raster():
 	a1.tick_params(axis="y", length=0)
 	for sp_ in a1.spines.values():
 		sp_.set_visible(False)
-	FS.panel(a1, "A", "Login (filled) by user and day, grouped by out-of-range panel components")
+	FS.panel(a1, "a", "Login (filled) by user and day, grouped by out-of-range panel components")
 	a1.text(-0.25, 1.0, "", transform=a1.transAxes)
 	a2.barh(np.arange(len(order)) + 0.5, tot[order], height=1.0, color=FS.S02_ITEM, lw=0)
 	a2.set_ylim(len(order), 0); a2.set_yticks([]); a2.set_xlim(0, 28); a2.set_xticks([0, 14, 28]); a2.set_xlabel("Login days")
@@ -295,7 +295,7 @@ def fig_raster():
 		a3.hlines(yy, q1, q3, color=FS.S02_ITEM, lw=2.4, alpha=0.45); a3.scatter(q2, yy, color=FS.S02_ITEM, s=26, zorder=3)
 	a3.set_yticks(gy); a3.set_yticklabels(["0", "1", "2", "3", "≥4", "<11 measured"], fontsize=7)
 	a3.set_xlim(0, 28); a3.set_xticks([0, 7, 14, 21, 28]); a3.set_xlabel("Login days, median (IQR)")
-	FS.panel(a3, "B", "By group")
+	FS.panel(a3, "b", "By group")
 	save(fig, "fig3_login_raster.png")
 	return {t[1]: t[2] for t in ticks}
 
@@ -324,7 +324,7 @@ def fig_fit():
 	            arrowprops=dict(arrowstyle="-", color=FS.MUTED, lw=0.6))
 	a1.annotate(f"28 days: {obs[28]} observed,\n{bb[28]:.0f} expected", (28, obs[28]), xytext=(-8, -4), textcoords="offset points", ha="right", va="top", fontsize=7, color=FS.INK2)
 	a1.legend(loc="upper left", fontsize=7.2)
-	FS.panel(a1, "A", f"Distribution (intraclass correlation {1 / (1 + th):.2f})")
+	FS.panel(a1, "a", f"Distribution (intraclass correlation {1 / (1 + th):.2f})")
 	FS.vgrid(a2)
 	yy = np.arange(len(cal))[::-1]
 	a2.hlines(yy, cal.observed, cal.predicted, color=FS.NEUTRAL, lw=2)
@@ -333,7 +333,7 @@ def fig_fit():
 	nm = {"quarter": "Quarter", "BMI >=25": "BMI ≥25"}
 	a2.set_yticks(yy); a2.set_yticklabels([f"{nm.get(g, g)} {l} (n={n})" for g, l, n in zip(cal.grouping, cal.level, cal.n)], fontsize=7.2)
 	a2.set_xlabel("Mean login days"); a2.legend(loc="lower right", fontsize=7)
-	FS.panel(a2, "B", "Calibration in subgroups")
+	FS.panel(a2, "b", "Calibration in subgroups")
 	save(fig, "fig5_model_fit.png")
 	return dict(obs0=int(obs[0]), bb0=float(bb[0]), obs28=int(obs[28]), bb28=float(bb[28]), icc=float(1 / (1 + th)))
 

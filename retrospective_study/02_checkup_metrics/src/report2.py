@@ -244,14 +244,14 @@ FLOW["no_checkup"] = FLOW["common"] - FLOW["any_valid_checkup"]; FLOW["outside_w
 def fig_flow():
 	fig = plt.figure(figsize=(8, 7))
 	axa = fig.add_axes([0.03, 0.78, 0.94, 0.2]); axb = fig.add_axes([0.03, 0.02, 0.94, 0.74])
-	axa.set_xlim(0, 100); axa.set_ylim(0, 10); axa.axis("off"); axa.text(0, 9.3, "A", fontsize=13, fontweight="bold")
+	axa.set_xlim(0, 100); axa.set_ylim(0, 10); axa.axis("off"); axa.text(0, 9.3, "a", fontsize=13, fontweight="bold")
 	for a_, b_, t_, c_ in [(2, 44, "Baseline health checkup\nlatest valid result per item,\n24 months before registration to registration", "#E8E8E8"),
 	                       (56, 98, "Outcome\nlogin days on days 1-28\nafter registration", "#CFE3F2")]:
 		axa.add_patch(FancyBboxPatch((a_, 3.2), b_ - a_, 5.0, boxstyle="round,pad=0.3", fc=c_, ec="#555555"))
 		axa.text((a_ + b_) / 2, 5.7, t_, ha="center", va="center", fontsize=8)
 	axa.annotate("", xy=(99, 1.6), xytext=(1, 1.6), arrowprops=dict(arrowstyle="->", color="#333333"))
 	axa.text(50, 0.0, "Registration (first login)", fontsize=7.5, ha="center")
-	axb.set_xlim(0, 100); axb.set_ylim(0, 100); axb.axis("off"); axb.text(0, 97, "B", fontsize=13, fontweight="bold")
+	axb.set_xlim(0, 100); axb.set_ylim(0, 100); axb.axis("off"); axb.text(0, 97, "b", fontsize=13, fontweight="bold")
 	main = [f"Common cohort (n={FLOW['common']})", f"Baseline checkup available (n={FLOW['baseline']})", f"Analysed (n={FLOW['analysed']})"]
 	exc = [f"No valid checkup, {FLOW['no_checkup']}\nCheckups only outside the baseline window, {FLOW['outside_window']}",
 	       f"Age and sex missing, {FLOW['missing_demo']}"]
@@ -277,8 +277,8 @@ def fig_engagement():
 	a1.plot(share.index, 100 * share.values, marker="o", ms=3, color=C_HI, label=f"All analysed users (n={n})")
 	y = np.sort(U.y.values); a2.step(y, np.arange(1, len(y) + 1) / len(y), where="post", color=C_HI)
 	a2.axvline(A2.MED, color="#888888", ls=":", lw=0.8); a2.text(A2.MED + 0.4, 0.05, f"median {A2.MED:.0f}", fontsize=7, color="#555555")
-	a1.set_xlabel("Day after registration"); a1.set_ylabel("Users logging in, %"); a1.set_ylim(0, 100); a1.legend(frameon=False, fontsize=7.5); a1.set_title("A", loc="left")
-	a2.set_xlabel("Login days in days 1-28"); a2.set_ylabel("Cumulative proportion of users"); a2.set_title("B", loc="left")
+	a1.set_xlabel("Day after registration"); a1.set_ylabel("Users logging in, %"); a1.set_ylim(0, 100); a1.legend(frameon=False, fontsize=7.5); a1.set_title("a", loc="left")
+	a2.set_xlabel("Login days in days 1-28"); a2.set_ylabel("Cumulative proportion of users"); a2.set_title("b", loc="left")
 	fig.tight_layout(); savefig(fig, "fig3_engagement.png")
 
 
@@ -308,7 +308,7 @@ def fig_forest():
 	for t, (k, _) in zip(a1.get_yticklabels(), labels):
 		if k == "h":
 			t.set_fontweight("bold")
-	a1.set_xlabel("Adjusted difference in login days (out of 28)"); a1.set_title("A", loc="left")
+	a1.set_xlabel("Adjusted difference in login days (out of 28)"); a1.set_title("a", loc="left")
 	g = np.arange(8); cv = np.array(E["summary"]["curve"])
 	if len(curve_bs) >= 900 and E["summary"].get("conv", False):
 		lo_, hi_ = np.percentile(curve_bs, 2.5, axis=0), np.percentile(curve_bs, 97.5, axis=0)
@@ -318,8 +318,8 @@ def fig_forest():
 	obs = pd.DataFrame({"k": np.minimum(A2.N_OUT[ok], 7), "y": U.y.values[ok]}).groupby("k").y.agg(["mean", "size"])
 	a2.scatter(obs.index, obs["mean"], s=np.clip(obs["size"], 5, 80), facecolors="white", edgecolors="#333333", label="Observed mean (size = n)")
 	a2.set_xticks(g); a2.set_xticklabels([str(i) for i in g[:-1]] + ["7+"]); a2.set_xlabel("Out-of-range summary-panel components (of 11)")
-	a2.set_ylabel("Login days"); a2.legend(frameon=False, fontsize=6.5, loc="upper right"); a2.set_title("B", loc="left")
-	fig.text(0.01, 0.005, "Filled marker: q < .05 (Benjamini-Hochberg over tested items).", fontsize=6.5)
+	a2.set_ylabel("Login days"); a2.legend(frameon=False, fontsize=6.5, loc="upper right"); a2.set_title("b", loc="left")
+	fig.text(0.01, 0.005, "Filled marker: q < 0.05 (Benjamini-Hochberg over tested items).", fontsize=6.5)
 	savefig(fig, "fig4_forest_summary.png")
 
 
@@ -327,11 +327,11 @@ def fig_fit():
 	fig, (a1, a2) = plt.subplots(1, 2, figsize=(8, 3.4), gridspec_kw={"width_ratios": [1.6, 1]})
 	a1.plot(DIST.days, DIST.observed, "o", mfc="white", mec="#333333", ms=4, label="Observed")
 	a1.plot(DIST.days, DIST.expected, "-", color=C_HI, lw=1.2, label="Beta-binomial expected")
-	a1.set_xlabel("Login days in days 1-28"); a1.set_ylabel("Users"); a1.legend(frameon=False, fontsize=7.5); a1.set_title("A", loc="left")
+	a1.set_xlabel("Login days in days 1-28"); a1.set_ylabel("Users"); a1.legend(frameon=False, fontsize=7.5); a1.set_title("a", loc="left")
 	c = CALIB.copy(); yy = np.arange(len(c))[::-1]
 	a2.plot(c.observed, yy, "o", mfc="white", mec="#333333", ms=4, label="Observed mean"); a2.plot(c.predicted, yy, "x", color=C_HI, ms=5, label="Predicted mean")
 	a2.set_yticks(yy); a2.set_yticklabels([f"{g}: {l} (n={n})" for g, l, n in zip(c.grouping, c.level, c.n)], fontsize=6.5)
-	a2.set_xlabel("Login days"); a2.legend(frameon=False, fontsize=6.5, loc="lower right"); a2.set_title("B", loc="left")
+	a2.set_xlabel("Login days"); a2.legend(frameon=False, fontsize=6.5, loc="lower right"); a2.set_title("b", loc="left")
 	fig.tight_layout(); savefig(fig, "figS4_model_fit.png")
 
 

@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """Main-text figures of the study 02 restructuring (restruct2.py results): prediction design and participant flow
 (Figure 2), 90-day login raster sorted by first-week logins (Figure 3), and prediction performance (Figure 4).
-Run from retrospective_study/ after restruct2.py."""
+Run from retrospective_study/ after report2.py (summary_02.json: common-cohort and association-analysis counts in the
+participant flow) and restruct2.py (restruct_02.pkl), both from the same data cutoff."""
 import json
 import sys
 from pathlib import Path

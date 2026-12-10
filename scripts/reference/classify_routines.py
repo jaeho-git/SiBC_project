@@ -15,7 +15,7 @@ Usage : python3 classify_routines.py   (run from this folder; needs openpyxl)
 import json, re, collections, openpyxl
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / '00_Data' / 'SiBC_루틴별_신뢰도평가_가능여부_운동수면스트레스식단_20261012.xlsx'
 
 # type-level VISTA grade, VISTA evidence, note on hourly steps

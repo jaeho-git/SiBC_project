@@ -21,7 +21,7 @@ Outputs: 01_Results/sim_results.json, persona_sample.json
 import sys, json, numpy as np
 from pathlib import Path
 
-OUT = Path(__file__).resolve().parents[1] / '01_Results'
+OUT = Path(__file__).resolve().parents[2] / '01_Results'
 
 DAYS = 56
 MAN_PATTERNS = [('매일형', 0.30), ('격일형', 0.25), ('주3회형', 0.20), ('주1-2회형', 0.10), ('몰아서형', 0.05), ('이탈형', 0.10)]

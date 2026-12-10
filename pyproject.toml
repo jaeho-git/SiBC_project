@@ -3,7 +3,11 @@ name = "vista-reliability-model"
 version = "0.1.0"
 description = "VISTA routine-answer reliability model: answer reliability and manual-input quality flags"
 requires-python = ">=3.11"
-dependencies = []
+dependencies = [
+    "numpy>=1.26",
+    "scipy>=1.11",
+    "openpyxl>=3.1",
+]
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]

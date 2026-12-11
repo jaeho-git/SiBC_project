@@ -4,9 +4,15 @@ VISTA 사용자의 루틴 답변(예: "오늘 저녁 산책을 하셨나요?" �
 
 - 기존 SiBC 신뢰도 평가 모델과 같은 판정 틀로 시작합니다. 성능이 많이 떨어지면 그때 다른 로직을 검토합니다.
 - 기존 SiBC 모델 코드는 이 저장소에 포함하지 않습니다.
-- **현재 단계: 구축 계획과 데이터 포맷 확정.** 데이터 생성과 모델 구현은 데이터 포맷을 확인한 뒤 진행합니다.
+- **현재 단계: 사용자 수 시뮬레이션 완료, 페르소나 데이터의 사용자 수 결정 대기.**
+- 계획서는 다음 단계에서 고칩니다. 바뀔 내용은 세 가지입니다.
+  - 루틴 파일 구조를 반영합니다.
+  - 측정 루틴은 없고 수기 입력은 알람만 있으므로, 수기 입력값 점검을 두 번째 결과물로 둡니다.
+  - 걸음은 앱을 열 때 갱신되는 구조로 바꿉니다.
+- 계획서를 고치기 전까지, 아래 "범위"·"데이터"·"판정 방식"의 측정형 루틴과 하루 합계·시간대별 걸음 설명은 이전 계획 기준입니다.
 
 상세 계획: [docs/MODEL_BUILD_PLAN.md](docs/MODEL_BUILD_PLAN.md)
+사용자 수 시뮬레이션: [docs/SAMPLE_SIZE_SIMULATION.md](docs/SAMPLE_SIZE_SIMULATION.md)(권장 200명, 8주)
 
 ## 범위
 
@@ -108,9 +114,13 @@ SiBC 그대로(V0), 이 계획의 V1, 단순 기준 규칙(R, `scripts/reference
 ## 폴더
 
 ```text
-vista_reliability/   모델 패키지(구현 예정)
+vista_reliability/   모델 패키지
+  routines.py        루틴 파일 읽기, 행동 종류 분류
+  persona.py         페르소나 생성(루틴 답변, 앱 갱신형 걸음, 수기 입력)
+  scoring.py         걷기류 판정 초안(SiBC 상수, 앱 갱신 구간 비교)
+  input_quality.py   수기 입력값 점검
 config/              도메인·규칙 설정(구현 예정)
-scripts/             실행 스크립트
+scripts/             실행 스크립트(루틴 목록 만들기, 사용자 수 시뮬레이션)
   reference/         방향을 바꾸기 전 검토 스크립트(참고용)
 tests/               테스트
 docs/                계획서
@@ -127,7 +137,12 @@ docs/                계획서
 
 ```bash
 uv run --extra dev pytest
+uv run python scripts/build_routine_catalog.py      # 루틴 원본 → 00_Data/derived/
+uv run python scripts/sample_size_sim.py --reps 200 # 사용자 수 시뮬레이션 → 01_Results/sample_size/
+uv run python scripts/sample_size_report.py         # 결과 표
 ```
+
+루틴 원본(`daily_routine_activities.csv`)은 `00_Data/source/`에 둡니다(git 제외).
 
 ## 규칙
 

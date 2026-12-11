@@ -87,6 +87,20 @@ class WalkTemplate:
 
 
 @dataclass
+class RoutinePlan:
+	"""Full routine assignment for the persona dataset (not used by the sample-size run).
+
+	``templates`` maps a group (``exercise:other``, ``diet:other``, ``sleep:other``)
+	to (templates, weights); ``day_counts`` maps the group to (counts, probabilities)
+	of routines per user-day taken from the routine file.
+	"""
+
+	templates: dict
+	day_counts: dict
+	rng: np.random.Generator
+
+
+@dataclass
 class UserSim:
 	user_id: str
 	traits: dict
@@ -98,6 +112,7 @@ class UserSim:
 	last_snap: np.ndarray  # last snapshot minute per day (-1 if none)
 	manual: list[dict]
 	true_bins: np.ndarray | None = None
+	other_rows: list[dict] = field(default_factory=list)
 
 
 def _parse_walk_minutes(template: WalkTemplate, rng: np.random.Generator) -> tuple[int, bool]:
@@ -120,6 +135,7 @@ def simulate_user(
 	walk_shares: np.ndarray,
 	other_ex_rate: float,
 	keep_true_bins: bool = False,
+	plan: RoutinePlan | None = None,
 ) -> UserSim:
 	days = cfg.weeks * 7
 	answer_type = _choice(rng, cfg.answer_mix)
@@ -152,9 +168,12 @@ def simulate_user(
 	walk_rows: list[dict] = []
 	answer_events: list[tuple[int, float]] = []  # (day, minute) that open the app
 	other_days: list[tuple[int, float]] = []
+	other_rows: list[dict] = []
 	for d in range(days):
+		if plan is not None:
+			_plan_day(plan, d, days, answer_type, p_do, p_resp, other_rows, other_days, answer_events)
 		# non-step exercise routines: only counted (they are context_only)
-		k_other = rng.poisson(other_ex_rate)
+		k_other = rng.poisson(other_ex_rate) if plan is None else 0
 		for _ in range(k_other):
 			if rng.random() < p_resp:
 				u = rng.random()
@@ -320,7 +339,63 @@ def simulate_user(
 		last_snap=last_snap,
 		manual=manual,
 		true_bins=bins if keep_true_bins else None,
+		other_rows=other_rows,
 	)
+
+
+def _answer_for(answer_type: str, did: bool, rng: np.random.Generator) -> bool:
+	if answer_type == "honest":
+		return did if rng.random() >= HONEST_FLIP_P else not did
+	if answer_type == "over":
+		return True if did else bool(rng.random() < OVER_REPORT_P)
+	return True
+
+
+def _plan_day(plan: RoutinePlan, d: int, days: int, answer_type: str, p_do: float, p_resp: float,
+              rows: list[dict], other_days: list, answer_events: list) -> None:
+	"""Assign and answer the non-walk routines of one day.
+
+	Uses the plan's own generator. In plan mode the Poisson draw for other
+	exercise routines is skipped, so the walk stream differs from the
+	sample-size run unless ``other_ex_rate`` is 0."""
+	rng = plan.rng
+	for group, (counts, probs) in plan.day_counts.items():
+		k = int(rng.choice(counts, p=probs))
+		templates, weights = plan.templates[group]
+		for _ in range(k):
+			tpl = templates[int(rng.choice(len(templates), p=weights))]
+			window = None
+			if tpl.window_minutes and tpl.start_hours:
+				ws = float(rng.choice(tpl.start_hours)) * 60
+				ws = round(ws, 1)
+				window = (ws, ws + float(tpl.window_minutes))  # may run past midnight (sleep)
+			did = bool(rng.random() < p_do)
+			answered = bool(rng.random() < p_resp)
+			answer = lag = ans_time = None
+			if answered:
+				answer = _answer_for(answer_type, did, rng)
+				u = rng.random()
+				lag = 0 if u < RESPONSE_TIMING[0] else (1 if u < RESPONSE_TIMING[0] + RESPONSE_TIMING[1] else int(rng.integers(2, 4)))
+				if lag == 0 and window is not None:
+					ans_abs = window[1] + rng.exponential(90)  # minutes from the assigned day's 00:00
+				elif lag == 0:
+					ans_abs = float(rng.uniform(18 * 60, 23.9 * 60))
+				else:
+					ans_abs = lag * 1440 + float(rng.uniform(7 * 60, 23 * 60))
+					if window is not None:
+						ans_abs = max(ans_abs, window[1] + 1.0)
+				ans_abs = round(ans_abs, 1)
+				lag = int(ans_abs // 1440)
+				ans_time = round(ans_abs - lag * 1440, 1)
+				if d + lag < days:
+					answer_events.append((d + lag, ans_time))
+				if group == "exercise:other":
+					other_days.append((d, (d + lag) * 1440 + ans_time))
+			rows.append({
+				"day": d, "routine_id": tpl.routine_id, "title": tpl.title, "behavior_type": tpl.behavior_type,
+				"window": window, "daily_target": False, "did": did, "answered": answered, "answer": answer,
+				"answer_lag": lag, "answer_time": ans_time,
+			})
 
 
 # ----------------------------------------------------------------------------

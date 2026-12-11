@@ -157,3 +157,39 @@ def test_suspect_bp_does_not_reset_baseline():
 	assert res["R006"]["status"] == "suspect"
 	assert res["R007"]["status"] == "suspect"
 	assert res["R008"]["status"] == "ok"
+
+
+def test_routine_plan_adds_rows_and_keeps_walk_stream_when_rate_zero():
+	from vista_reliability.persona import RoutinePlan, ScenarioConfig, WalkTemplate, simulate_user
+
+	walk = [WalkTemplate("VR1", "10분 걷기", "walk", 10, 10, [18.0], 1.0)]
+	other = [WalkTemplate("VR2", "스쿼트", "strength", None, None, [], 1.0)]
+	cfg = ScenarioConfig(weeks=2)
+	shares = np.array([0.5])
+	base = simulate_user(1, np.random.default_rng(3), cfg, walk, shares, 0.0)
+	plan = RoutinePlan(
+		templates={"exercise:other": (other, np.array([1.0]))},
+		day_counts={"exercise:other": (np.array([1]), np.array([1.0]))},
+		rng=np.random.default_rng(4),
+	)
+	full = simulate_user(1, np.random.default_rng(3), cfg, walk, shares, 0.0, plan=plan)
+	assert len(full.other_rows) == 14
+	assert [w["did"] for w in full.walk] == [w["did"] for w in base.walk]
+	assert [w["answer"] for w in full.walk] == [w["answer"] for w in base.walk]
+
+
+def test_plan_rows_keep_window_length_and_answer_after_window():
+	from vista_reliability.persona import RoutinePlan, ScenarioConfig, WalkTemplate, simulate_user
+
+	walk = [WalkTemplate("VR1", "10분 걷기", "walk", 10, 10, [18.0], 1.0)]
+	sleep = [WalkTemplate("VR3", "잠자리 들기", "other", None, 120, [23.5], 1.0)]
+	plan = RoutinePlan(
+		templates={"sleep": (sleep, np.array([1.0]))},
+		day_counts={"sleep": (np.array([1]), np.array([1.0]))},
+		rng=np.random.default_rng(5),
+	)
+	sim = simulate_user(1, np.random.default_rng(3), ScenarioConfig(weeks=4), walk, np.array([0.5]), 0.0, plan=plan)
+	for r in sim.other_rows:
+		assert r["window"][1] - r["window"][0] == 120
+		if r["answered"]:
+			assert r["answer_lag"] * 1440 + r["answer_time"] >= r["window"][1]

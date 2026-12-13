@@ -4,7 +4,7 @@ VISTA 사용자의 루틴 답변(예: "오늘 저녁 산책을 하셨나요?" �
 
 - 기존 SiBC 신뢰도 평가 모델과 같은 판정 틀로 시작합니다. 성능이 많이 떨어지면 그때 다른 로직을 검토합니다.
 - 기존 SiBC 모델 코드는 이 저장소에 포함하지 않습니다.
-- **현재 단계: 계획 개정과 페르소나 데이터 생성(200명 × 8주) 완료. 다음은 포맷 검사기와 V1 모델 구현입니다.**
+- **현재 단계: 포맷 검사기와 V1 모델 구현 완료. 다음은 V0·V1·단순 규칙 비교 평가입니다.**
 - 결과물은 두 가지입니다. ① 루틴 답변 신뢰도 ② 수기 입력값 점검(체중·혈압·혈당 기록마다 정상·의심·오류와 이유).
 
 상세 계획: [docs/MODEL_BUILD_PLAN.md](docs/MODEL_BUILD_PLAN.md)
@@ -20,7 +20,7 @@ VISTA 사용자의 루틴 답변(예: "오늘 저녁 산책을 하셨나요?" �
 
 - 운동 중 근력·스트레칭·균형·호흡·종목 불명 유산소처럼 걸음으로 확인되지 않는 루틴은 1차 모델에서 판정하지 않습니다(`context_only`).
 - VISTA에는 측정 루틴(체중 재기 등)이 없습니다. 체중·혈압·혈당 입력은 알람만 있으므로 루틴으로 만들지 않고, 입력값 점검 결과를 따로 냅니다.
-- 식이·수면은 데이터를 받으면 도메인 모듈을 붙이고 `config/domains.yaml`에서 켭니다. 필요한 데이터와 켜는 조건은 계획서 10절에 있습니다.
+- 식이·수면은 데이터를 받으면 도메인 모듈을 붙이고 `config/domains.json`에서 켭니다. 필요한 데이터와 켜는 조건은 계획서 10절에 있습니다.
 - 추세 확인용 최소데이터 분석(기준선 확정 일수, 기간 추세 판정)은 쓰지 않습니다.
 
 ## 데이터
@@ -106,9 +106,9 @@ SiBC 그대로(V0), 이 계획의 V1, 단순 기준 규칙(R, `scripts/reference
 1. 계획·포맷 확정 — 완료
 2. 루틴 목록·사용자 수 결정 — 완료(200명 × 8주)
 3. 페르소나 생성기 — 완료
-4. 포맷 검사기 ← 다음
-5. V1 모델(SiBC 유사, 결함 수정, 두 결과물)
-6. 평가(SiBC 그대로 / V1 / 단순 규칙 비교)
+4. 포맷 검사기 — 완료
+5. V1 모델(SiBC 유사, 결함 수정, 두 결과물) — 완료
+6. 평가(SiBC 그대로 / V1 / 단순 규칙 비교) ← 다음
 7. 유지 또는 대체 로직 판단
 8. 실측 데이터 연결과 재보정
 9. 도메인 확장
@@ -119,10 +119,17 @@ SiBC 그대로(V0), 이 계획의 V1, 단순 기준 규칙(R, `scripts/reference
 vista_reliability/   모델 패키지
   routines.py        루틴 파일 읽기, 행동 종류 분류
   persona.py         페르소나 생성(루틴 답변, 앱 갱신형 걸음, 수기 입력)
-  scoring.py         걷기류 판정 초안(SiBC 상수, 앱 갱신 구간 비교)
+  contracts.py       데이터 포맷 정의와 포맷 검사기
+  data.py            데이터 읽기, 현지 시각, 판정 시각
+  windows.py         시간창과 비교 구간
+  baseline.py        본인 이전 날 기준선
+  model.py           V1 판정과 결과 행
+  summary.py         요약층
   input_quality.py   수기 입력값 점검
-config/              도메인·규칙 설정(구현 예정)
-scripts/             실행 스크립트(루틴 목록 만들기, 사용자 수 시뮬레이션, 페르소나 생성)
+  safety.py          안전 점검
+  scoring.py         사용자 수 시뮬레이션용 판정 초안(V1과 별개)
+config/domains.json  도메인 상태(지금은 운동만 켬)
+scripts/             실행 스크립트(루틴 목록, 사용자 수 시뮬레이션, 페르소나 생성, V1 실행)
   reference/         방향을 바꾸기 전 검토 스크립트(참고용)
 tests/               테스트
 docs/                계획서
@@ -143,6 +150,7 @@ uv run python scripts/build_routine_catalog.py      # 루틴 원본 → 00_Data/
 uv run python scripts/sample_size_sim.py --reps 200 # 사용자 수 시뮬레이션 → 01_Results/sample_size/
 uv run python scripts/sample_size_report.py         # 결과 표
 uv run python scripts/generate_persona.py           # 페르소나 200명 × 8주 → 00_Data/persona/base_200u_8w/
+uv run python scripts/run_scoring.py                # 포맷 검사 → V1 → 수기 입력값 점검 → 안전 점검(매일 배치 재현) → 01_Results/v1/<데이터>/runs/<run_id>/
 ```
 
 루틴 원본(`daily_routine_activities.csv`)은 `00_Data/source/`에 둡니다(git 제외).

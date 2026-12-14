@@ -1,0 +1,8 @@
+{
+  "note": "Plan 10.1. A domain becomes active only when its module, data format check, safety checks and persona evaluation pass.",
+  "domains": {
+    "exercise": {"status": "active", "data": ["routine_answers", "step_snapshots"], "module": "vista_reliability.model"},
+    "diet": {"status": "inactive", "data": ["meal_records (not yet)", "manual_records glucose post_meal"], "module": null},
+    "sleep": {"status": "inactive", "data": ["device_sleep (not yet)"], "module": null}
+  }
+}

@@ -4,7 +4,7 @@ VISTA 사용자의 루틴 답변(예: "오늘 저녁 산책을 하셨나요?" �
 
 - 기존 SiBC 신뢰도 평가 모델과 같은 판정 틀로 시작합니다. 성능이 많이 떨어지면 그때 다른 로직을 검토합니다.
 - 기존 SiBC 모델 코드는 이 저장소에 포함하지 않습니다.
-- **현재 단계: 포맷 검사기와 V1 모델 구현 완료. 다음은 V0·V1·단순 규칙 비교 평가입니다.**
+- **현재 단계: V1 모델과 페르소나 평가 완료(9.2 기준 모두 통과, 결과는 [평가 결과](docs/V1_EVALUATION.md)). 다음은 실측 데이터 연결과 재보정입니다.**
 - 결과물은 두 가지입니다. ① 루틴 답변 신뢰도 ② 수기 입력값 점검(체중·혈압·혈당 기록마다 정상·의심·오류와 이유).
 
 상세 계획: [docs/MODEL_BUILD_PLAN.md](docs/MODEL_BUILD_PLAN.md)
@@ -108,9 +108,9 @@ SiBC 그대로(V0), 이 계획의 V1, 단순 기준 규칙(R, `scripts/reference
 3. 페르소나 생성기 — 완료
 4. 포맷 검사기 — 완료
 5. V1 모델(SiBC 유사, 결함 수정, 두 결과물) — 완료
-6. 평가(SiBC 그대로 / V1 / 단순 규칙 비교) ← 다음
-7. 유지 또는 대체 로직 판단
-8. 실측 데이터 연결과 재보정
+6. 평가(SiBC 그대로 / V1 / 단순 규칙 비교) — 완료([평가 결과](docs/V1_EVALUATION.md))
+7. 유지 또는 대체 로직 판단 — V1 유지(9.2 기준 통과)
+8. 실측 데이터 연결과 재보정 ← 다음
 9. 도메인 확장
 
 ## 폴더
@@ -151,6 +151,7 @@ uv run python scripts/sample_size_sim.py --reps 200 # 사용자 수 시뮬레이
 uv run python scripts/sample_size_report.py         # 결과 표
 uv run python scripts/generate_persona.py           # 페르소나 200명 × 8주 → 00_Data/persona/base_200u_8w/
 uv run python scripts/run_scoring.py                # 포맷 검사 → V1 → 수기 입력값 점검 → 안전 점검(매일 배치 재현) → 01_Results/v1/<데이터>/runs/<run_id>/
+uv run python scripts/evaluate_v1.py               # V1·V0·R 평가(계획서 7.2·9절) → 01_Results/v1/<데이터>/evaluation.json, 결과는 docs/V1_EVALUATION.md
 ```
 
 루틴 원본(`daily_routine_activities.csv`)은 `00_Data/source/`에 둡니다(git 제외).

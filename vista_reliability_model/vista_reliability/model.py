@@ -47,6 +47,10 @@ ROOT = Path(__file__).resolve().parents[1]
 # 6.1 constants (SiBC values unless noted)
 EVIDENCE_FULFILMENT = 1.0  # step present -> required role met
 USE_REL, USE_CONF = 0.58, 0.38  # use_with_caution thresholds
+# strong step support for a Y answer -> use (VISTA rule, plan 6.1): the bracket steps rank at or
+# above 90% of the baseline days and are at least twice the baseline median. Set on persona data
+# so that use answers are right at least 95% of the time; reset on real data.
+STRONG_RANK, STRONG_RATIO = 0.90, 2.0
 N_RANK, N_RATIO = 0.90, 1.3  # changed N-contradiction rule (VISTA)
 TIMING = {0: 1.0, 1: 0.92}  # later answers 0.78
 LATE_TIMING = 0.78
@@ -79,10 +83,16 @@ EXPLAIN = {
 	"no_step_evidence": "수행 시간대 뒤 걸음 기록이 없어 근거가 없습니다. 거짓으로 보지 않습니다.",
 	"baseline_unavailable": "비교할 본인 이전 날 기록이 부족합니다.",
 	"step_only_walk_supported": "평소보다 걸음이 늘어 답을 뒷받침합니다. 걸음만 근거라 주의해서 씁니다.",
+	"walk_strongly_supported": "이전 날의 90% 이상이 오늘 걸음 이하이고, 오늘 걸음이 평소의 두 배 이상이라 답을 강하게 뒷받침합니다.",
 	"low_step_support": "걸음이 평소보다 뚜렷하게 늘지 않았거나 걸음이 없어 답을 뒷받침하지 못합니다.",
 	"n_contradicted": "아니오라고 답했지만 평소보다 분명히 많이 걸었습니다.",
 	"n_not_contradicted": "아니오 답과 어긋나는 걸음 증가가 없습니다.",
 }
+
+
+def strong_walk_support(rank: float, today: float, median: float) -> bool:
+	"""Steps strong enough to give a Y walk answer ``use`` (STRONG_RANK, STRONG_RATIO)."""
+	return median > 0 and today > 0 and rank >= STRONG_RANK and today >= STRONG_RATIO * median
 
 
 def load_domains(path: Path | None = None) -> set[str]:
@@ -261,8 +271,13 @@ def _score_walk(row: dict, a: Assignment, user, idx: _UserIndex, as_of: datetime
 	if a.answer_value == "Y":
 		row["decision_basis"] = "score"
 		_set_scores(row, rel, contradicted=False, strength=strength)
+		# unrounded inputs of the use / use_with_caution decision, for the safety check
+		row["_audit"]["y_decision_inputs"] = {"rank": rank_raw, "today": float(today), "median": float(med), "reliability": rel, "confidence": conf}
 		if today > 0 and rel >= USE_REL and conf >= USE_CONF:  # 0 steps in the window never supports a Y
-			_finish(row, "use_with_caution", "step_only_walk_supported", "eligible")
+			if strong_walk_support(rank_raw, today, med):
+				_finish(row, "use", "walk_strongly_supported", "eligible")
+			else:
+				_finish(row, "use_with_caution", "step_only_walk_supported", "eligible")
 		else:
 			_finish(row, "recheck", "low_step_support", "eligible")
 		return

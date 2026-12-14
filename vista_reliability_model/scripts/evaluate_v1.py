@@ -33,7 +33,7 @@ DEFAULT = ["base_200u_8w", "low_app_200u_8w", "even_assign_200u_8w", "weak_effec
 
 
 def read_csv(path: Path) -> list[dict]:
-	with path.open(encoding="utf-8", newline="") as handle:
+	with path.open(encoding="utf-8-sig", newline="") as handle:
 		return list(csv.DictReader(handle))
 
 
@@ -70,6 +70,7 @@ def evaluate(folder: Path) -> dict:
 	ci = {
 		"v1_auc": ev.cluster_bootstrap(rows, lambda s: ev.walk_y_auc(s, "v1_score", ("v1",))),
 		"v1_usable_agreement": ev.cluster_bootstrap(rows, lambda s: ev.model_metrics(s, "v1")["usable_agreement"]),
+		"v1_use_agreement": ev.cluster_bootstrap(rows, lambda s: ev.model_metrics(s, "v1")["use_agreement"]),
 		"r_auc_common": ev.cluster_bootstrap(rows, lambda s: ev.walk_y_auc(s, "r_score", ("v1", "r"))),
 		"v1_auc_common_r": ev.cluster_bootstrap(rows, lambda s: ev.walk_y_auc(s, "v1_score", ("v1", "r"))),
 	}

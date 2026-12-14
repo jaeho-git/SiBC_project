@@ -16,7 +16,7 @@ import pytest
 from vista_reliability.contracts import SPECS, check_dataset
 from vista_reliability.data import first_judgment, load_dataset, local_time_at, minutes_from_midnight, next_batch
 from vista_reliability.input_quality import run_input_quality
-from vista_reliability.model import latest_rows, run
+from vista_reliability.model import latest_rows, run, strong_walk_support
 from vista_reliability.safety import CHECKS, run_checks
 
 TZ = timezone(timedelta(hours=8))
@@ -159,8 +159,28 @@ def test_hand_calculation_ra0000101(plan_data: Path):
 	assert r["baseline_rank"] == round(13 / 14, 4)
 	assert r["change_index"] == 1.0 and r["evidence_strength_score"] == 1.0
 	assert r["reliability_score"] == 1.0 and r["confidence"] == 1.0
-	assert r["scoring_label"] == "use_with_caution" and r["final_decision"] == "use_with_caution"
-	assert r["reason_code"] == "step_only_walk_supported" and r["decision_basis"] == "score"
+	# 1,870 steps: above 13 of 14 baseline days (>= 0.90) and >= 2 x the 900 median -> strong support
+	assert r["scoring_label"] == "use" and r["final_decision"] == "use"
+	assert r["reason_code"] == "walk_strongly_supported" and r["decision_basis"] == "score"
+
+
+def test_y_below_strong_support_stays_caution(plan_data: Path):
+	rows = list(csv.DictReader((plan_data / "step_snapshots.csv").open(encoding="utf-8")))
+	for r in rows:
+		if r["captured_at"] == ts(D, 19, 40):
+			r["cumulative_steps"] = str(4310 + 1500)  # 1,500 steps: high rank, but under 2 x 900
+	write(plan_data, "step_snapshots", rows)
+	r = by_id(run(load_dataset(plan_data), "RUN01", active=ACTIVE)[0])["RA0000101"]
+	assert r["today_steps"] == 1500 and r["baseline_rank"] >= 0.90
+	assert r["final_decision"] == "use_with_caution" and r["reason_code"] == "step_only_walk_supported"
+
+
+def test_strong_walk_support_boundaries():
+	assert strong_walk_support(0.90, 1800, 900)
+	assert not strong_walk_support(0.8999, 1800, 900)
+	assert not strong_walk_support(0.95, 1799, 900)
+	assert not strong_walk_support(1.0, 500, 0)  # no usual steps to compare with
+	assert not strong_walk_support(1.0, 0, 0)
 
 
 def test_other_example_rows(plan_data: Path):
@@ -326,7 +346,7 @@ def test_replay_rejudges_after_late_snapshot(plan_data: Path):
 	assert [(r["evaluated_at"], r["evidence_status"]) for r in hist] == [
 		("2026-01-13T06:00:00+08:00", "no_snapshot_after_window"), ("2026-01-14T06:00:00+08:00", "observed"),
 	]
-	assert by_id(latest_rows(hist))["RA0000101"]["final_decision"] == "use_with_caution"
+	assert by_id(latest_rows(hist))["RA0000101"]["final_decision"] == "use"
 
 
 def test_bad_input_gives_issues_not_crashes(tmp_path: Path):
@@ -446,8 +466,8 @@ def test_every_safety_check_can_fail(plan_data: Path):
 		"data_after_judgment_used": lambda r, a: a[key].update(max_available_used=datetime(2027, 1, 1, tzinfo=TZ)),
 		"answer_after_judgment_used": lambda r, a: answered.update(RA0000101=datetime(2027, 1, 1, tzinfo=TZ)),
 		"inactive_domain_scored": lambda r, a: diet.update(score_eligible_yn="Y"),
-		"step_only_use": lambda r, a: walk.update(final_decision="use", scoring_label="use"),
-		"summary_raised_label": lambda r, a: walk.update(final_decision="use"),
+		"step_use_without_strong_support": lambda r, a: walk.update(today_steps=1000),
+		"summary_raised_label": lambda r, a: walk.update(scoring_label="use_with_caution"),
 		"non_step_exercise_scored": lambda r, a: ctx.update(reliability_score=0.5),
 		"audit_missing": lambda r, a: a.pop(key),
 	}
@@ -1194,3 +1214,67 @@ def test_aggregation_accepts_only_final_labels(tmp_path: Path):
 		rs.write_csv(d / "reliability_results_history.csv", rs.OUTPUT_COLUMNS, [dict(row, evaluated_at=ev, run_id=name, final_decision=dec)])
 		(d / "run_summary.json").write_text(json.dumps({"run_id": name, "generated_at": "2026-01-13T07:00:00+09:00", "usable": True}))
 	assert [r["run_id"] for r in rs.aggregate_latest(tmp_path / "runs")] == ["GOOD"]
+
+
+def test_result_csv_has_bom_and_reads_back(tmp_path: Path):
+	import importlib.util
+
+	spec = importlib.util.spec_from_file_location("run_scoring", Path(__file__).resolve().parents[1] / "scripts" / "run_scoring.py")
+	mod = importlib.util.module_from_spec(spec)
+	spec.loader.exec_module(mod)
+	path = tmp_path / "out.csv"
+	mod.write_csv(path, ["a", "b"], [{"a": "걸음", "b": None}])
+	assert path.read_bytes().startswith(b"\xef\xbb\xbf")  # Excel reads Korean text with the BOM
+	assert mod.read_csv(path) == [{"a": "걸음", "b": ""}]
+
+
+def test_strong_row_check_uses_audit_inputs():
+	from vista_reliability.safety import _strong_row
+
+	inputs = {"rank": 0.9, "today": 1800.4, "median": 900.04, "reliability": 0.9, "confidence": 0.8}
+	row = {"completion_answer_parsed": "Y", "reason_code": "walk_strongly_supported", "decision_basis": "score",
+		"score_eligible_yn": "Y", "evidence_status": "observed", "baseline_quality_label": "good_14d",
+		"baseline_rank": 0.9, "today_steps": 1800, "baseline_median_steps": 900.0, "reliability_score": 0.9, "confidence": 0.8,
+		"evidence_strength_score": 1.0, "unreliability_score": 0.0, "anomaly_score": 0.0, "qa_score": 0.9,
+		"decision_confidence_index": 0.9, "change_index": 1.0}
+	audit = {"y_decision_inputs": inputs}
+	assert _strong_row(row, audit)
+	assert not _strong_row(row, {})  # no audit inputs: cannot be checked
+	for change in ({"completion_answer_parsed": "N"}, {"reason_code": "step_only_walk_supported"}, {"decision_basis": "rule"},
+		{"score_eligible_yn": "N"}, {"evidence_status": "no_snapshot"}, {"baseline_quality_label": "unavailable"},
+		{"reliability_score": 0.1}, {"today_steps": 1700}):
+		assert not _strong_row(dict(row, **change), audit), change
+	# consistent row and audit, but under the thresholds
+	low = dict(inputs, reliability=0.5)
+	assert not _strong_row(dict(row, reliability_score=0.5), {"y_decision_inputs": low})
+	zero = dict(inputs, today=0.0, median=0.1)  # positivity is checked on the unrounded values
+	assert not _strong_row(dict(row, today_steps=0, baseline_median_steps=0.1), {"y_decision_inputs": zero})
+	tiny = dict(inputs, today=50.0, median=0.00695)  # median shown as 0.0 but positive: a valid use
+	assert _strong_row(dict(row, today_steps=50, baseline_median_steps=0.0), {"y_decision_inputs": tiny})
+	# non-finite numbers never pass, in the row or in the audit
+	for k in ("baseline_rank", "today_steps", "baseline_median_steps", "reliability_score", "confidence"):
+		assert not _strong_row(dict(row, **{k: "nan"}), audit), k
+	for k in ("evidence_strength_score", "unreliability_score", "anomaly_score", "qa_score", "decision_confidence_index", "change_index"):
+		assert not _strong_row(dict(row, **{k: "nan"}), audit), k
+		assert not _strong_row(dict(row, **{k: 1.5}), audit), k
+		assert not _strong_row({kk: vv for kk, vv in row.items() if kk != k}, audit), k
+	# out-of-range or boolean values agreed between row and audit still fail
+	assert not _strong_row(dict(row, reliability_score=1e308), {"y_decision_inputs": dict(inputs, reliability=1e308)})
+	assert not _strong_row(dict(row, baseline_rank=True), {"y_decision_inputs": dict(inputs, rank=True)})
+	inf = dict(inputs, reliability=float("inf"))
+	assert not _strong_row(dict(row, reliability_score="inf"), {"y_decision_inputs": inf})
+	# only the usable baseline grades are accepted
+	assert not _strong_row(dict(row, baseline_quality_label="invalid_label"), audit)
+	for label in ("good_14d", "moderate_7d", "user_history_distribution", "weak_user_history"):
+		assert _strong_row(dict(row, baseline_quality_label=label), audit), label
+
+
+def test_audit_baseline_days_not_a_number_is_incomplete():
+	from datetime import date as _d, datetime as _dt, timezone as _tz
+
+	from vista_reliability.safety import _audit_complete
+
+	audit = {"baseline_days": [_d(2026, 1, 1)], "max_available_used": _dt(2026, 1, 2, tzinfo=_tz.utc)}
+	assert _audit_complete(audit, {"baseline_days": "1", "evidence_status": "observed"})
+	for bad in ("nan", "inf", "x"):
+		assert not _audit_complete(audit, {"baseline_days": bad, "evidence_status": "observed"}), bad

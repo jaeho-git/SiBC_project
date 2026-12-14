@@ -54,7 +54,8 @@ RUN_ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.+-]{0,127}")
 
 
 def write_csv(path: Path, columns: list[str], rows: list[dict]) -> None:
-	with path.open("w", encoding="utf-8", newline="") as handle:
+	# utf-8 with BOM so that Excel shows Korean text correctly
+	with path.open("w", encoding="utf-8-sig", newline="") as handle:
 		w = csv.DictWriter(handle, fieldnames=columns, extrasaction="ignore")
 		w.writeheader()
 		for r in rows:
@@ -62,7 +63,7 @@ def write_csv(path: Path, columns: list[str], rows: list[dict]) -> None:
 
 
 def read_csv(path: Path) -> list[dict]:
-	with path.open(encoding="utf-8", newline="") as handle:
+	with path.open(encoding="utf-8-sig", newline="") as handle:
 		return list(csv.DictReader(handle))
 
 
@@ -79,7 +80,7 @@ def _run_entry(folder_run: Path, source_keys: set[str] | None):
 	made = datetime.fromisoformat(info["generated_at"])
 	if made.utcoffset() is None or info.get("usable") is not True:
 		return None
-	with hist.open(encoding="utf-8", newline="") as handle:
+	with hist.open(encoding="utf-8-sig", newline="") as handle:
 		if next(csv.reader(handle), None) != OUTPUT_COLUMNS:
 			return None
 	if source_keys and files_with_source_keys([meta, hist], source_keys):

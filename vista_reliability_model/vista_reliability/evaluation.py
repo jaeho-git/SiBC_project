@@ -290,6 +290,7 @@ def model_metrics(rows: list[dict], m: str) -> dict:
 	"""Plan 7.2 metrics for model ``m`` (v1 / v0 / r) over the evaluation set."""
 	n = len(rows)
 	usable = [r for r in rows if r[f"{m}_label"] in USABLE]
+	use_only = [r for r in rows if r[f"{m}_label"] == "use"]
 	walk = [r for r in rows if r["walk"]]
 	y_use = [r for r in usable if r["answer"] == "Y"]
 	false_y = [r for r in rows if r["answer"] == "Y" and r["did"] == "N"]
@@ -302,6 +303,12 @@ def model_metrics(rows: list[dict], m: str) -> dict:
 		"scored_rate": _div(sum(r[f"{m}_scored"] for r in rows), n),
 		"usable_rate": _div(len(usable), n),
 		"usable_agreement": _div(sum(r["correct"] for r in usable), len(usable)),
+		# use alone (strong step support, plan 6.1): target 95% right
+		"use_rate": _div(len(use_only), n),
+		"use_agreement": _div(sum(r["correct"] for r in use_only), len(use_only)),
+		"walk_y_use_rate": _div(
+			sum(r[f"{m}_label"] == "use" for r in walk if r["answer"] == "Y"), sum(r["answer"] == "Y" for r in walk)
+		),
 		"y_use_precision": _div(sum(r["did"] == "Y" for r in y_use), len(y_use)),
 		"false_y_filtered": _div(sum(r[f"{m}_label"] not in USABLE for r in false_y), len(false_y)),
 		"true_y_recheck": _div(sum(r[f"{m}_label"] == "recheck" for r in true_y), len(true_y)),
@@ -451,6 +458,7 @@ def pass_fail(m1: dict, mr: dict, auc_v1: float | None, auc_r_common: tuple, saf
 		{"criterion": "safety_checks_all_zero", "value": safety_ok, "pass": safety_ok},
 		{"criterion": "usable_agreement>=0.85", "value": m1["usable_agreement"], "pass": ok(m1["usable_agreement"], lambda x: x >= 0.85)},
 		{"criterion": "walk_y_auc>=0.60", "value": auc_v1, "pass": ok(auc_v1, lambda x: x >= 0.60)},
+		{"criterion": "use_agreement>=0.95", "value": m1["use_agreement"], "pass": ok(m1["use_agreement"], lambda x: x >= 0.95)},
 		{"criterion": "usable_rate>=0.10", "value": m1["usable_rate"], "pass": ok(m1["usable_rate"], lambda x: x >= 0.10)},
 		{"criterion": "agreement_not_below_R-0.05", "value": (m1["usable_agreement"], mr["usable_agreement"]),
 		 "pass": None if mr["usable_agreement"] is None or m1["usable_agreement"] is None

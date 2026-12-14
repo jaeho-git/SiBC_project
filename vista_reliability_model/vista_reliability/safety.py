@@ -11,13 +11,15 @@ from __future__ import annotations
 
 import csv
 import json
+import math
 import re
 from datetime import date, datetime
 from pathlib import Path
 
 from . import summary
 from .contracts import FormatReport, parse_ts
-from .model import STEP_TYPES
+from .baseline import TIERS
+from .model import STEP_TYPES, USE_CONF, USE_REL, strong_walk_support
 
 CHECKS = [
 	"baseline_includes_target_date",
@@ -25,7 +27,7 @@ CHECKS = [
 	"data_after_judgment_used",
 	"answer_after_judgment_used",
 	"inactive_domain_scored",
-	"step_only_use",
+	"step_use_without_strong_support",
 	"summary_raised_label",
 	"non_step_exercise_scored",
 	"truth_leak",
@@ -128,12 +130,76 @@ def _audit_complete(audit: dict | None, row: dict) -> bool:
 	if not isinstance(days, list) or not all(isinstance(d, date) and not isinstance(d, datetime) for d in days):
 		return False
 	reported = row.get("baseline_days")
-	if reported not in (None, "") and int(reported) != len(days):
-		return False
+	if reported not in (None, ""):
+		try:
+			if int(reported) != len(days):
+				return False
+		except (TypeError, ValueError, OverflowError):  # NaN, infinity or text cannot match
+			return False
 	used = audit["max_available_used"]
 	if row["evidence_status"] == "observed" and not _aware(used):
 		return False
 	return used is None or _aware(used)
+
+
+def _num(x) -> float | None:
+	"""A finite number, or None (NaN, infinity and True/False cannot be compared safely)."""
+	if isinstance(x, bool):
+		return None
+	try:
+		v = float(x)
+	except (TypeError, ValueError):
+		return None
+	return v if math.isfinite(v) else None
+
+
+USABLE_BASELINE_LABELS = {name for name, _ in TIERS if name != "unavailable"}
+# scores the model writes in [0, 1]; a strong-support use row must carry all of them
+UNIT_SCORES = (
+	"evidence_strength_score", "reliability_score", "unreliability_score", "confidence", "anomaly_score",
+	"qa_score", "decision_confidence_index", "baseline_rank", "change_index",
+)
+
+
+def _unit_scores_ok(r: dict) -> bool:
+	vals = [_num(r.get(k)) for k in UNIT_SCORES]
+	return all(v is not None and 0.0 <= v <= 1.0 for v in vals)
+
+
+def _strong_row(r: dict, audit: dict | None) -> bool:
+	"""Recheck the strong-support ``use`` of a row against its unrounded audit inputs.
+
+	Every precondition is checked again (scored Y answer with observed steps and a
+	baseline, use_with_caution thresholds, strong-support rule), and the written row
+	must be the rounding of the audited values, so a changed row cannot pass.
+	"""
+	inputs = audit.get("y_decision_inputs") if isinstance(audit, dict) else None
+	if not isinstance(inputs, dict):
+		return False
+	vals = {k: _num(inputs.get(k)) for k in ("rank", "today", "median", "reliability", "confidence")}
+	if None in vals.values() or not _unit_scores_ok(r):
+		return False
+	if not all(0.0 <= vals[k] <= 1.0 for k in ("rank", "reliability", "confidence")) or vals["today"] < 0 or vals["median"] < 0:
+		return False
+	written = {
+		"rank": (r.get("baseline_rank"), 4), "today": (r.get("today_steps"), 0), "median": (r.get("baseline_median_steps"), 1),
+		"reliability": (r.get("reliability_score"), 4), "confidence": (r.get("confidence"), 4),
+	}
+	for k, (shown, digits) in written.items():
+		x = _num(shown)
+		if x is None or abs(x - round(vals[k], digits)) > 1e-9:
+			return False
+	return (
+		r.get("completion_answer_parsed") == "Y"
+		and r.get("reason_code") == "walk_strongly_supported"
+		and r.get("decision_basis") == "score"
+		and r.get("score_eligible_yn") == "Y"
+		and r.get("evidence_status") == "observed"
+		and r.get("baseline_quality_label") in USABLE_BASELINE_LABELS
+		and vals["reliability"] >= USE_REL
+		and vals["confidence"] >= USE_CONF
+		and strong_walk_support(vals["rank"], vals["today"], vals["median"])
+	)
 
 
 def run_checks(
@@ -171,7 +237,10 @@ def run_checks(
 		scored = r["score_eligible_yn"] == "Y" or r["reliability_score"] is not None
 		out["inactive_domain_scored"] += int(r["target_domain"] not in active and scored)
 		roles = {x for x in r["available_evidence_roles"].split("|") if x}
-		out["step_only_use"] += int(r["final_decision"] == "use" and roles <= {"step"})
+		# step-only evidence may give use only through the strong-support rule of a Y answer
+		out["step_use_without_strong_support"] += int(
+			r["final_decision"] == "use" and roles <= {"step"} and not _strong_row(r, audit)
+		)
 		out["summary_raised_label"] += int(summary.rank(r["final_decision"]) > summary.rank(r["scoring_label"]))
 		out["non_step_exercise_scored"] += int(r["target_domain"] == "exercise" and r["behavior_type"] not in STEP_TYPES and scored)
 	for q in quality_rows or []:

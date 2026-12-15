@@ -3,8 +3,10 @@
 VISTA 사용자의 루틴 답변(예: "오늘 저녁 산책을 하셨나요?" → Y)을 그날 들어온 데이터로 얼마나 믿을 수 있는지 판정하는 모델을 만드는 저장소입니다.
 
 - 기존 SiBC 신뢰도 평가 모델과 같은 판정 틀로 시작합니다. 성능이 많이 떨어지면 그때 다른 로직을 검토합니다.
-- 기존 SiBC 모델 코드는 이 저장소에 포함하지 않습니다.
-- **현재 단계: V1 모델과 페르소나 평가 완료(9.2 기준 통과, 새로 넣은 `use` 정확도 기준은 걷기 효과 약함 시나리오에서만 미달, 결과는 [평가 결과](docs/V1_EVALUATION.md)). 다음은 실측 데이터 연결과 재보정입니다.**
+- 기존 SiBC 모델(`reliable_model`의 v0.4) 코드와는 따로 돌아갑니다. 이 폴더의 코드는 SiBC 모델 코드를 가져다 쓰지 않습니다.
+- **현재 단계: V1 모델, 페르소나 평가, 독립 가상 데이터 재검증까지 마쳤습니다(결과는 [평가 결과](docs/V1_EVALUATION.md), [독립 재검증](docs/INDEPENDENT_VALIDATION.md)). 운영용 나이틀리 명령(`run_nightly.py`)을 갖췄고, VISTA 운영 데이터가 생기면 실제 데이터로 시범 운영하고 기준값을 다시 맞춥니다.**
+- 운영 코드는 `ichms-sibc-ontology-be` 저장소의 `reliable_model/vista_reliability_model/`에 같은 내용으로 들어 있습니다(작업 브랜치 `feat/vista-reliability-nightly`). 이 폴더는 개발·검증 기록을 함께 보관합니다.
+- 나이틀리 운영 방법: [docs/NIGHTLY_OPERATION.md](docs/NIGHTLY_OPERATION.md). 입력이 없으면 `no_input`으로 끝나고, 입력 파일이 들어온 날부터 판정합니다.
 - 결과물은 두 가지입니다. ① 루틴 답변 신뢰도 ② 수기 입력값 점검(체중·혈압·혈당 기록마다 정상·의심·오류와 이유).
 
 상세 계획: [docs/MODEL_BUILD_PLAN.md](docs/MODEL_BUILD_PLAN.md)
@@ -132,6 +134,7 @@ vista_reliability/   모델 패키지
   safety.py          안전 점검
   scoring.py         사용자 수 시뮬레이션용 판정 초안(V1과 별개)
 config/domains.json  도메인 상태(지금은 운동만 켬)
+run_nightly.py       운영 나이틀리 명령(하루 한 번, 외부 스케줄러가 호출)
 scripts/             실행 스크립트(루틴 목록, 사용자 수 시뮬레이션, 페르소나 생성, V1 실행)
   reference/         방향을 바꾸기 전 검토 스크립트(참고용)
 tests/               테스트
@@ -155,6 +158,13 @@ uv run python scripts/sample_size_report.py         # 결과 표
 uv run python scripts/generate_persona.py           # 페르소나 200명 × 8주 → 00_Data/persona/base_200u_8w/
 uv run python scripts/run_scoring.py                # 포맷 검사 → V1 → 수기 입력값 점검 → 안전 점검(매일 배치 재현) → 01_Results/v1/<데이터>/runs/<run_id>/
 uv run python scripts/evaluate_v1.py               # V1·V0·R 평가(계획서 7.2·9절) → 01_Results/v1/<데이터>/evaluation.json, 결과는 docs/V1_EVALUATION.md
+```
+
+운영 나이틀리(입력: `00_Data/inbox/`의 누적 CSV와 완료 표시 `_manifest.json`, 없으면 `no_input`으로 끝남. 자세한 내용은 [docs/NIGHTLY_OPERATION.md](docs/NIGHTLY_OPERATION.md)):
+
+```bash
+python run_nightly.py                                    # 가장 최근 현지 06:00 배치
+python run_nightly.py --as-of 2026-03-02T06:00:00+08:00  # 빠진 날 채우기(마지막 성공 시각보다 늦은 배치)
 ```
 
 루틴 원본(`daily_routine_activities.csv`)은 `00_Data/source/`에 둡니다(git 제외).

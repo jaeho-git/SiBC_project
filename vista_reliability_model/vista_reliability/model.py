@@ -474,17 +474,17 @@ def run(
 	"""
 	active = load_domains() if active is None else active
 	idx = _index(ds)
-	triggers = {a.routine_activity_id: trigger_batches(a, ds, idx, active) for a in ds.assignments}
+	# per row, not per id: a repeated id (a format error) must not hide another row's triggers
+	triggers = [trigger_batches(a, ds, idx, active) for a in ds.assignments]
 	if as_of is None:
 		if mode != "replay":
 			raise ValueError("batch mode needs as_of")
-		ends = [t for ts in triggers.values() for t in ts]
+		ends = [t for ts in triggers for t in ts]
 		if not ends and ds.assignments:
 			raise ValueError("no assignment can be placed in time; pass as_of")
 		as_of = max(ends) if ends else None  # replay end: the last trigger
 	plan: list[tuple[datetime, Assignment]] = []
-	for a in ds.assignments:
-		batches = triggers[a.routine_activity_id]
+	for a, batches in zip(ds.assignments, triggers):
 		if not batches:
 			# cannot be placed in time (unknown/invalid user, unreadable date): an error row in
 			# every batch run, and once at the end of a replay

@@ -171,19 +171,54 @@ def main() -> None:
 	ap.add_argument("--as-of", default=None, help="batch time, ISO 8601 with offset (replay: last batch; default end of data)")
 	ap.add_argument("--since", default=None, help="batch mode: previous batch time")
 	ap.add_argument("--run-id", default=None, help="one folder name: letters, digits and _ . + -")
+	ap.add_argument(
+		"--no-source-key-check",
+		action="store_true",
+		help="operation data: skip the persona-stage check against the SiBC source key list (recorded in run_summary.json)",
+	)
+	ap.add_argument(
+		"--manifest",
+		default=None,
+		help="export manifest (export_id, files: name -> sha256): the bytes read must match it, else nothing is run",
+	)
+	ap.add_argument(
+		"--latest-from-this-run",
+		action="store_true",
+		help="the combined latest results are this run's latest rows only (a full re-judgment); not written if the run is unusable",
+	)
+	ap.add_argument(
+		"--merge-latest",
+		default=None,
+		metavar="BASE_CSV",
+		help="the combined latest results are BASE_CSV (an accepted latest file) merged with this run's latest rows, not rebuilt from all runs; not written if the run is unusable",
+	)
+	ap.add_argument(
+		"--only-current-assignments",
+		action="store_true",
+		help="the combined latest results keep only assignments in this input (a deleted assignment drops out)",
+	)
 	args = ap.parse_args()
 
 	if args.mode == "batch" and not args.as_of:
 		ap.error("")
 	if args.run_id is not None and not RUN_ID_RE.fullmatch(args.run_id):
 		ap.error("")
-	keys = source_user_keys(ROOT / "00_Data" / "source" / "daily_routine_activities.csv")
+	# The source key list guards persona data built from the SiBC routine export. Operation data
+	# carries real VISTA user ids by design, so the operation nightly turns this check off.
+	keys = set() if args.no_source_key_check else source_user_keys(ROOT / "00_Data" / "source" / "daily_routine_activities.csv")
 	folder = (ROOT / args.data).resolve()
 	if not RUN_ID_RE.fullmatch(folder.name) or contains_source_key(folder.name, keys):
 		sys.exit("the dataset folder name is not usable; rename the folder")
 
 	# 1. read the inputs once and check that content for source keys
 	content = _read_inputs(folder)
+	if args.manifest:  # the exact bytes judged must be the declared export (checked before anything is written)
+		import hashlib
+
+		files = json.loads(Path(args.manifest).read_text(encoding="utf-8")).get("files") or {}
+		declared = {name.removesuffix(".csv"): str((info or {}).get("sha256", "")).lower() for name, info in files.items()}
+		if set(declared) != set(content) or any(hashlib.sha256(content[t]).hexdigest() != h for t, h in declared.items()):
+			sys.exit("the input files do not match the manifest; nothing was run or kept")
 	pattern_hit = contains_source_key("\n".join(b.decode("utf-8", errors="replace") for b in content.values()), keys)
 	if pattern_hit:
 		sys.exit("an input file contains a source user key; nothing was run or kept")
@@ -244,8 +279,16 @@ def _judge_and_write(args, ROOT, folder, keys, staging, res_area, inp_area) -> N
 		q_rows, p_rows, q_audit = replay_input_quality(ds, run_id, as_of)
 	else:
 		q_rows, p_rows, q_audit = run_input_quality(ds, run_id, as_of, since=since)
+		if args.latest_from_this_run:  # a full re-judgment states every current user's patterns, cleared ones too
+			have = {p["user_id"] for p in p_rows}
+			p_rows += [
+				{"run_id": run_id, "evaluated_at": as_of.isoformat(), "user_id": uid, "user_patterns": ""}
+				for uid in sorted(set(ds.users) - have)
+			]
 	answered = {a.routine_activity_id: a.answered_at for a in ds.assignments}
 	safety = run_checks(rows, audits, answered, ds.report, active, keys, q_rows, q_audit, p_rows, ds, run_id)
+	if args.no_source_key_check:
+		safety["source_key_reference_missing"] = 0  # the check was turned off on purpose, not missing
 	latest = latest_rows(rows)
 
 	issues = [
@@ -269,6 +312,7 @@ def _judge_and_write(args, ROOT, folder, keys, staging, res_area, inp_area) -> N
 		"rows_written": len(rows),
 		"assignments_judged": len(latest),
 		"source_keys_checked": len(keys),
+		"source_key_check": "off" if args.no_source_key_check else "on",
 		"format_issue_counts": ds.report.counts(as_of),
 		"safety_checks": safety,
 		"usable": all(v == 0 for v in safety.values()),
@@ -291,7 +335,21 @@ def _judge_and_write(args, ROOT, folder, keys, staging, res_area, inp_area) -> N
 	fd, tmp_name = tempfile.mkstemp(prefix=".latest-", suffix=".csv", dir=res_area.parent)
 	os.close(fd)
 	tmp = Path(tmp_name)
-	write_csv(tmp, OUTPUT_COLUMNS, aggregate_latest(res_area, keys))
+	if (args.latest_from_this_run or args.merge_latest) and not summary["usable"]:
+		print(json.dumps(summary, ensure_ascii=False, indent=1))
+		sys.exit("the run is not usable; the combined latest results were left as they were")
+	if args.latest_from_this_run:
+		combined = [dict(r) for r in latest]
+	elif args.merge_latest:  # the accepted file already reflects every earlier accepted night
+		combined = latest_rows(read_csv(Path(args.merge_latest)) + [dict(r) for r in latest])
+	else:
+		combined = aggregate_latest(res_area, keys)
+	if args.latest_from_this_run or args.merge_latest:  # a format_error row without an id is not an assignment's result
+		combined = [r for r in combined if str(r.get("routine_activity_id") or "").strip()]
+	if args.only_current_assignments:  # the input is the full cumulative export: what is not in it is withdrawn
+		current = {a.routine_activity_id for a in ds.assignments}
+		combined = [r for r in combined if r["routine_activity_id"] in current]
+	write_csv(tmp, OUTPUT_COLUMNS, combined)
 	if files_with_source_keys([tmp], keys):
 		tmp.unlink()
 		sys.exit("the combined latest results contained a source user key; they were not written")

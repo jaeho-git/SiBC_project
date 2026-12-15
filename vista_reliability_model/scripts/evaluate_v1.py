@@ -50,9 +50,10 @@ def latest_run(name: str) -> Path:
 	return max(runs)[1]
 
 
-def evaluate(folder: Path) -> dict:
+def evaluate(folder: Path, run_dir: Path | None = None) -> dict:
+	"""Evaluate one data set: the given run folder, or else the latest usable run."""
 	name = folder.name
-	run_dir = latest_run(name)
+	run_dir = run_dir or latest_run(name)
 	info = json.loads((run_dir / "run_summary.json").read_text(encoding="utf-8"))
 	safety = info.get("safety_checks", {})
 	safety_ok = set(CHECKS) <= set(safety) and all(safety[c] == 0 for c in CHECKS)  # every check present and 0

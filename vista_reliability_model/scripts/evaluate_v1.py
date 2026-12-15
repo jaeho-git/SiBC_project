@@ -59,9 +59,11 @@ def evaluate(folder: Path) -> dict:
 	active = load_domains()
 	ds = load_dataset(folder)
 	truth, users, manual_truth = ev.load_truth(folder)
-	rows = ev.evaluation_rows(ds, read_csv(run_dir / "reliability_results.csv"), truth, users, active)
+	all_rows = ev.evaluation_rows(ds, read_csv(run_dir / "reliability_results.csv"), truth, users, active)
+	# measurement-rule rows only get their own metrics (model_metrics); everything else is exercise rows
+	rows = [r for r in all_rows if not r["measure"]]
 
-	metrics = {m: ev.model_metrics(rows, m) for m in ("v1", "v0", "r")}
+	metrics = {m: ev.model_metrics(all_rows, m) for m in ("v1", "v0", "r")}
 	auc = {
 		"v1_all_scored": ev.walk_y_auc(rows, "v1_score", ("v1",)),
 		"v1_vs_r_common": (ev.walk_y_auc(rows, "v1_score", ("v1", "r")), ev.walk_y_auc(rows, "r_score", ("v1", "r"))),

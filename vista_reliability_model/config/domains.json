@@ -4,5 +4,9 @@
     "exercise": {"status": "active", "data": ["routine_answers", "step_snapshots"], "module": "vista_reliability.model"},
     "diet": {"status": "inactive", "data": ["meal_records (not yet)", "manual_records glucose post_meal"], "module": null},
     "sleep": {"status": "inactive", "data": ["device_sleep (not yet)"], "module": null}
+  },
+  "rules_note": "Plan 6.3. Rules that do not follow a domain. The measurement rule is ready: a measure routine is checked against same-day manual records and their input-quality status. Turn it to active when VISTA adds measurement routines.",
+  "rules": {
+    "measure": {"status": "inactive", "data": ["routine_answers", "manual_records"], "module": "vista_reliability.model"}
   }
 }

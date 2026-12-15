@@ -245,7 +245,7 @@ def _judge_and_write(args, ROOT, folder, keys, staging, res_area, inp_area) -> N
 	else:
 		q_rows, p_rows, q_audit = run_input_quality(ds, run_id, as_of, since=since)
 	answered = {a.routine_activity_id: a.answered_at for a in ds.assignments}
-	safety = run_checks(rows, audits, answered, ds.report, active, keys, q_rows, q_audit, p_rows)
+	safety = run_checks(rows, audits, answered, ds.report, active, keys, q_rows, q_audit, p_rows, ds, run_id)
 	latest = latest_rows(rows)
 
 	issues = [

@@ -19,9 +19,10 @@ from __future__ import annotations
 
 import json
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -38,6 +39,8 @@ from .data import (
 	next_batch,
 	offset_changes,
 )
+from .input_quality import _judge, _latest_all
+from .routines import measure_item
 from .windows import bracket
 
 MODEL_VERSION = "vista-v1.0"
@@ -52,6 +55,10 @@ USE_REL, USE_CONF = 0.58, 0.38  # use_with_caution thresholds
 # so that use answers are right at least 95% of the time; reset on real data.
 STRONG_RANK, STRONG_RATIO = 0.90, 2.0
 N_RANK, N_RATIO = 0.90, 1.3  # changed N-contradiction rule (VISTA)
+# 6.3 measurement rule: a measure routine is checked against same-day manual records and the
+# status the input-quality check (6.4) gives them. Switched on by rules.measure in config/domains.json.
+MEASURE_RULE = "measure"
+MEASURE_STRENGTH = {"ok": 1.0, "suspect": 0.5}  # invalid / unusable records: 0
 TIMING = {0: 1.0, 1: 0.92}  # later answers 0.78
 LATE_TIMING = 0.78
 
@@ -87,6 +94,18 @@ EXPLAIN = {
 	"low_step_support": "걸음이 평소보다 뚜렷하게 늘지 않았거나 걸음이 없어 답을 뒷받침하지 못합니다.",
 	"n_contradicted": "아니오라고 답했지만 평소보다 분명히 많이 걸었습니다.",
 	"n_not_contradicted": "아니오 답과 어긋나는 걸음 증가가 없습니다.",
+	"measure_rule_not_active": "측정 루틴 규칙이 아직 켜져 있지 않아 판정하지 않았습니다.",
+	"measure_item_unknown": "어떤 항목(체중·혈압·혈당)을 재는 루틴인지 알 수 없어 판정하지 않았습니다.",
+	"measure_record_confirmed": "그날 정상으로 점검된 측정 기록이 있어 답을 확인했습니다.",
+	"measure_record_suspect": "그날 측정 기록은 있지만 입력값이 의심되어 주의해서 씁니다.",
+	"measure_record_invalid": "그날 측정 기록이 오류이거나 쓸 수 없어 답을 확인하지 못했습니다.",
+	"measure_record_missing": "그날 측정 기록이 없어 답을 확인하지 못했습니다. 재고 입력하지 않았을 수 있습니다.",
+	"measure_no_record": "아니오 답과 어긋나는 그날 측정 기록이 없습니다.",
+	"measure_n_contradicted": "아니오라고 답했지만 그날 측정 기록이 있습니다.",
+}
+MEASURE_REASONS = {
+	"measure_record_confirmed", "measure_record_suspect", "measure_record_invalid", "measure_record_missing",
+	"measure_no_record", "measure_n_contradicted",
 }
 
 
@@ -96,20 +115,31 @@ def strong_walk_support(rank: float, today: float, median: float) -> bool:
 
 
 def load_domains(path: Path | None = None) -> set[str]:
+	"""Active domains, plus the names of active rules that do not follow a domain (``measure``)."""
 	cfg = json.loads((path or ROOT / "config" / "domains.json").read_text(encoding="utf-8"))
-	return {name for name, d in cfg["domains"].items() if d["status"] == "active"}
+	active = {name for name, d in cfg["domains"].items() if d["status"] == "active"}
+	return active | {name for name, d in cfg.get("rules", {}).items() if d["status"] == "active"}
 
 
 @dataclass
 class _UserIndex:
 	days: dict[str, dict[date, SnapshotDay]]
+	# manual versions by (user, item) and by record id, for the measurement-rule triggers
+	manual_by_user_item: dict[tuple[str, str], list] = field(default_factory=dict)
+	manual_by_record: dict[str, list] = field(default_factory=dict)
+	manual_by_user: dict[str, list] = field(default_factory=dict)  # user_versions(), for measure_records
 
 
 def _index(ds: Dataset) -> _UserIndex:
 	days: dict[str, dict[date, SnapshotDay]] = defaultdict(dict)
 	for (uid, d), sd in ds.snapshots.items():
 		days[uid][d] = sd
-	return _UserIndex(days)
+	by_user_item: dict[tuple[str, str], list] = defaultdict(list)
+	by_record: dict[str, list] = defaultdict(list)
+	for v in ds.manual:
+		by_user_item[(v.user_id, v.item)].append(v)
+		by_record[v.record_id].append(v)
+	return _UserIndex(days, dict(by_user_item), dict(by_record), user_versions(ds))
 
 
 def _blank_row(a: Assignment, ds: Dataset, run_id: str, evaluated_at: datetime) -> dict:
@@ -186,6 +216,15 @@ def score_assignment(a: Assignment, ds: Dataset, idx: _UserIndex, as_of: datetim
 		_finish(row, "exclude", "answer_format_error", "format_error")
 	elif not answered:
 		_finish(row, "exclude", "missing_answer", "missing_answer")
+	elif cat["behavior_type"] == "measure":
+		# a measurement is checked the same way in every domain; the rule has its own switch
+		item = measure_item(cat.get("title", ""), cat.get("question_text", ""))
+		if MEASURE_RULE not in active:
+			_finish(row, "context_only", "measure_rule_not_active", "measure_rule_not_active")
+		elif item is None:
+			_finish(row, "context_only", "measure_item_unknown", "measure_item_unknown")
+		else:
+			_score_measure(row, a, user, ds, as_of, item, idx.manual_by_user)
 	elif a.domain not in active:
 		_finish(row, "context_only", "domain_not_active", "domain_not_active")
 	elif cat["behavior_type"] not in STEP_TYPES:
@@ -292,6 +331,76 @@ def _score_walk(row: dict, a: Assignment, user, idx: _UserIndex, as_of: datetime
 		_finish(row, "use_with_caution", "n_not_contradicted", "eligible")
 
 
+def user_versions(ds: Dataset) -> dict[str, list]:
+	"""user_id -> every version of each record that has a version of that user. Built from the
+	dataset as it is now (never cached on it), once per run or safety check."""
+	by_record: dict[str, list] = defaultdict(list)
+	for v in ds.manual:
+		by_record[v.record_id].append(v)
+	out: dict[str, list] = defaultdict(list)
+	for versions in by_record.values():
+		for uid in {v.user_id for v in versions}:
+			out[uid].extend(versions)
+	return dict(out)
+
+
+def measure_records(
+	ds: Dataset, user_id: str, item: str, day: date, zone, as_of: datetime, versions: dict[str, list] | None = None,
+) -> list[dict]:
+	"""Manual records of ``item`` measured on local ``day`` and arrived by ``as_of``, with
+	the input-quality status (6.4) each has at ``as_of``. ``unusable``: the latest version
+	cannot be used (format problem, conflict)."""
+	# only the versions of records this user has ever been on (the owner rule of input_quality
+	# picks among them), so a call does not scan every manual record of every user
+	versions = user_versions(ds) if versions is None else versions
+	view = SimpleNamespace(users=ds.users, manual=versions.get(user_id, []))
+	state, _ = _judge(view, as_of, {user_id})
+	latest = _latest_all(view, as_of)
+	out = []
+	for rid, st in sorted(state.items()):
+		v = latest.get(rid)
+		if v is None or st["user_id"] != user_id or st["item"] != item:
+			continue
+		if local_naive(v.measured_at, zone).date() != day:
+			continue
+		out.append({"record_id": rid, "item": item, "measured_date": day, "status": st["status"], "available": v.available})
+	return out
+
+
+def _score_measure(row: dict, a: Assignment, user, ds: Dataset, as_of: datetime, item: str, versions: dict[str, list]) -> None:
+	"""6.3 measurement rule. Rule-based (no reliability score): the label follows the
+	answer and the best input-quality status among that day's records."""
+	recs = measure_records(ds, a.user_id, item, a.assigned_date, user.zone, as_of, versions)
+	statuses = {r["status"] for r in recs}
+	used = max((r["available"] for r in recs), default=None)
+	row["_audit"] = {"baseline_days": [], "max_available_used": used, "measure_item": item, "measure_records": recs}
+	row["decision_basis"] = "rule"
+	row["score_eligibility_status"] = "measure_rule"
+	if recs:
+		row["available_evidence_roles"] = "manual"
+		row["time_alignment_quality"] = "same_day_only"
+		row["evidence_status"] = "observed"
+	else:
+		row["missing_evidence_roles"] = "manual"
+		row["time_alignment_quality"] = "no_evidence"
+		row["evidence_status"] = "no_record"
+	row["evidence_strength_score"] = max((MEASURE_STRENGTH.get(s, 0.0) for s in statuses), default=0.0)
+	if a.answer_value == "Y":
+		if "ok" in statuses:
+			_finish(row, "use", "measure_record_confirmed", "measure_rule")
+		elif "suspect" in statuses:
+			_finish(row, "use_with_caution", "measure_record_suspect", "measure_rule")
+		elif recs:
+			_finish(row, "recheck", "measure_record_invalid", "measure_rule")
+		else:
+			_finish(row, "recheck", "measure_record_missing", "measure_rule")
+	elif recs:
+		_finish(row, "recheck", "measure_n_contradicted", "measure_rule")
+	else:
+		# N stays at most use_with_caution (user decision): no record is not proof of not measuring
+		_finish(row, "use_with_caution", "measure_no_record", "measure_rule")
+
+
 def _set_scores(row: dict, rel: float, contradicted: bool, strength: float) -> None:
 	rel = float(np.clip(rel, 0, 1))
 	row["reliability_score"] = round(rel, 4)
@@ -301,7 +410,7 @@ def _set_scores(row: dict, rel: float, contradicted: bool, strength: float) -> N
 	row["anomaly_score"] = round(float(np.clip(1 - rel, 0, 1)), 4)
 
 
-def trigger_batches(a: Assignment, ds: Dataset, idx: _UserIndex) -> list[datetime]:
+def trigger_batches(a: Assignment, ds: Dataset, idx: _UserIndex, active: set[str] | None = None) -> list[datetime]:
 	"""Batch times that judge an assignment (plan 5.1).
 
 	The first batch after the cut-off, and the first batch after anything that
@@ -323,6 +432,21 @@ def trigger_batches(a: Assignment, ds: Dataset, idx: _UserIndex) -> list[datetim
 		late.extend(day.available)
 		if day.bad_from is not None:
 			late.append(day.bad_from)
+	cat = ds.catalog.get(a.routine_code)
+	if cat is not None and cat["behavior_type"] == "measure" and MEASURE_RULE in (active or set()):
+		# a record of that day, or an earlier one that changes its history check, may arrive late.
+		# A record counts when any of its versions is this user's item measured on or before the
+		# day; then every version of it triggers, so an edit that moves it away is seen too.
+		item = measure_item(cat.get("title", ""), cat.get("question_text", ""))
+		related = {
+			v.record_id for v in idx.manual_by_user_item.get((a.user_id, item), [])
+			if local_naive(v.measured_at, zone).date() <= a.assigned_date
+		}
+		for rid in related:
+			for v in idx.manual_by_record.get(rid, []):
+				late.append(v.available)
+				if v.bad_from is not None:
+					late.append(v.bad_from)
 	times |= {next_batch(t, zone) for t in late if t > first}
 	return sorted(times)
 
@@ -350,7 +474,7 @@ def run(
 	"""
 	active = load_domains() if active is None else active
 	idx = _index(ds)
-	triggers = {a.routine_activity_id: trigger_batches(a, ds, idx) for a in ds.assignments}
+	triggers = {a.routine_activity_id: trigger_batches(a, ds, idx, active) for a in ds.assignments}
 	if as_of is None:
 		if mode != "replay":
 			raise ValueError("batch mode needs as_of")

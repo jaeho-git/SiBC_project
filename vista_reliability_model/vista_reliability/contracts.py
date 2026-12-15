@@ -36,7 +36,7 @@ import numpy as np
 
 from .data import Assignment, Dataset, ManualVersion, SnapshotDay, User, local_naive, minutes_from_midnight
 
-BEHAVIOR_TYPES = "walk|stairs|aerobic_steps|aerobic_other|strength|stretching|balance|breathing|app_check|other"
+BEHAVIOR_TYPES = "walk|stairs|aerobic_steps|aerobic_other|strength|stretching|balance|breathing|app_check|measure|other"
 
 # Column specs: name -> (type, required). Types: str, enum:<a|b>, ts, date, int, float, json, yn
 SPECS: dict[str, dict[str, tuple[str, bool]]] = {

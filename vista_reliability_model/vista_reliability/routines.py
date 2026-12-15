@@ -62,6 +62,24 @@ _RULES: list[tuple[str, re.Pattern[str]]] = [
 ]
 
 
+_MEASURE_ITEMS = (("weight", re.compile(r"체중|몸무게")), ("bp", re.compile(r"혈압")), ("glucose", re.compile(r"혈당")))
+
+
+def measure_item(title: str, question: str = "") -> str | None:
+	"""Manual-record item a measurement routine asks about (weight / bp / glucose).
+
+	The title decides first, then the question. None when no item or more than
+	one item is named, so the routine cannot be matched to one kind of record.
+	"""
+	for text in (title, question):
+		found = {name for name, pattern in _MEASURE_ITEMS if pattern.search(text or "")}
+		if len(found) == 1:
+			return found.pop()
+		if found:
+			return None
+	return None
+
+
 def classify_behavior(title: str, core_action: str = "", domain: str = "exercise") -> str:
 	"""Return the behavior type for a routine from its title and core action.
 

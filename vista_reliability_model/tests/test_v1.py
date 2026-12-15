@@ -195,7 +195,9 @@ def test_safety_checks_are_zero(plan_data: Path):
 	ds = load_dataset(plan_data)
 	rows, audits = run(ds, "RUN01", active=ACTIVE)
 	answered = {a.routine_activity_id: a.answered_at for a in ds.assignments}
-	assert all(v == 0 for v in run_checks(rows, audits, answered, ds.report, ACTIVE, {"VU0001-raw-key"}).values())
+	assert all(v == 0 for v in run_checks(rows, audits, answered, ds.report, ACTIVE, {"VU0001-raw-key"}, dataset=ds, run_id="RUN01").values())
+	# without the input data the measurement check cannot run: the run is not usable
+	assert run_checks(rows, audits, answered, ds.report, ACTIVE, {"VU0001-raw-key"})["measure_use_without_ok_record"] == 1
 
 
 def test_batch_ignores_late_arriving_data_and_unentered_answers(plan_data: Path):

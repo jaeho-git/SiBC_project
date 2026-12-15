@@ -19,7 +19,8 @@ from pathlib import Path
 from . import summary
 from .contracts import FormatReport, parse_ts
 from .baseline import TIERS
-from .model import STEP_TYPES, USE_CONF, USE_REL, strong_walk_support
+from .routines import measure_item
+from .model import MEASURE_REASONS, MEASURE_RULE, STEP_TYPES, measure_records, user_versions, USE_CONF, USE_REL, strong_walk_support
 
 CHECKS = [
 	"baseline_includes_target_date",
@@ -28,6 +29,7 @@ CHECKS = [
 	"answer_after_judgment_used",
 	"inactive_domain_scored",
 	"step_use_without_strong_support",
+	"measure_use_without_ok_record",
 	"summary_raised_label",
 	"non_step_exercise_scored",
 	"truth_leak",
@@ -202,6 +204,121 @@ def _strong_row(r: dict, audit: dict | None) -> bool:
 	)
 
 
+def _quality_index(quality_rows: list[dict] | None) -> dict[tuple[str, str], list[tuple[datetime, str, str, str]]]:
+	"""(run_id, record_id) -> [(evaluated_at, status, user_id, item)] sorted by time, from the
+	input-quality rows. Results are compared only within the run of the result row."""
+	idx: dict[tuple[str, str], list[tuple[datetime, str, str, str]]] = {}
+	for q in quality_rows or []:
+		t = parse_ts(q.get("evaluated_at") or "")
+		if t is not None:
+			key = (q.get("run_id", ""), q.get("record_id", ""))
+			idx.setdefault(key, []).append((t, q.get("status", ""), q.get("user_id", ""), q.get("item", "")))
+	for v in idx.values():
+		v.sort(key=lambda x: x[0])
+	return idx
+
+
+def _measure_use_ok(r: dict, audit: dict | None, quality: dict, ctx: dict | None, active: set[str]) -> bool:
+	"""A measurement ``use`` needs the rule switched on, a Y answer and an ``ok`` record of the
+	routine's item measured on the target day and arrived by the judgment.
+
+	The item comes from the routine definition. The ``ok`` record is recomputed from the input
+	data at the judgment time (``model.measure_records``, the same state the model saw, with every
+	earlier version and batch), so it does not depend on the audit or on which quality rows a run
+	wrote. The audit must name that record, and when the run's input-quality rows hold it, a result
+	at or before the judgment must exist and the latest must be ``ok`` for the same user and item.
+	"""
+	if MEASURE_RULE not in active or ctx is None:
+		return False
+	dataset, run_id = ctx["dataset"], ctx["run_id"]
+	if r.get("run_id") != run_id:
+		return False
+	if r.get("completion_answer_parsed") != "Y" or r.get("reason_code") != "measure_record_confirmed":
+		return False
+	if r.get("decision_basis") != "rule" or not isinstance(audit, dict):
+		return False
+	# user, routine, date and answer come from the source assignment, not from the result row
+	_index_ids(ctx)
+	a = ctx["assignments"].get(r.get("routine_activity_id"))  # None when missing, blank or not unique
+	evaluated = parse_ts(r.get("evaluated_at") or "")
+	if a is None or evaluated is None or a.assigned_date is None or not a.format_ok or a.answer_bad:
+		return False
+	if (r.get("user_id"), r.get("routine_id"), r.get("routine_delivery_date")) != (a.user_id, a.routine_code, a.assigned_date.isoformat()):
+		return False
+	if a.answer_value != "Y" or a.answered_at is None or a.answered_at > evaluated:
+		return False
+	cat = dataset.catalog.get(a.routine_code)
+	user = dataset.users.get(a.user_id)
+	if not isinstance(cat, dict) or cat.get("behavior_type") != "measure" or r.get("behavior_type") != "measure" or user is None:
+		return False
+	item = measure_item(cat.get("title", ""), cat.get("question_text", ""))
+	if item is None or audit.get("measure_item") != item:
+		return False
+	day = a.assigned_date
+	if ctx["versions"] is None:  # the manual-record index is built only when a measurement use needs it
+		ctx["versions"] = user_versions(dataset)
+	recs_now = measure_records(dataset, user.user_id, item, day, user.zone, evaluated, ctx["versions"])
+	trusted = {x["record_id"] for x in recs_now if x["status"] == "ok"}
+	recs = audit.get("measure_records")
+	named = {x.get("record_id") for x in recs if isinstance(x, dict) and x.get("status") == "ok"} if isinstance(recs, list) else set()
+	for rec_id in sorted(trusted & {x for x in named if isinstance(x, str)}):
+		qkey = (run_id, rec_id)
+		if qkey in quality:
+			hist = [h for h in quality[qkey] if h[0] <= evaluated]
+			if not hist or hist[-1][1:] != ("ok", user.user_id, item):
+				continue
+		return True
+	return False
+
+
+def _measure_context(dataset, run_id: str | None) -> dict | None:
+	"""Input data the measurement check needs, built from the dataset as it is now (no cache on it).
+
+	``assignments``: only ids that are non-empty and appear once (the ones a ``use`` may link to).
+	``routines_by_id``: every source routine code per id, duplicates and blanks included, so a
+	row is classified as a measurement whenever any source row behind its id is one.
+	"""
+	if dataset is None or not run_id:
+		return None
+	# the indexes are built at the first use row that needs them (_index_ids), not for every run
+	return {"dataset": dataset, "run_id": run_id, "assignments": None, "routines_by_id": None, "versions": None}
+
+
+def _index_ids(ctx: dict) -> None:
+	if ctx["assignments"] is not None:
+		return
+	by_id: dict[str, list] = {}
+	for a in ctx["dataset"].assignments:
+		by_id.setdefault(a.routine_activity_id, []).append(a)
+	ctx["assignments"] = {k: v[0] for k, v in by_id.items() if k.strip() and len(v) == 1}
+	ctx["routines_by_id"] = {k: {a.routine_code for a in v} for k, v in by_id.items()}
+
+
+def _linked(r: dict, ctx: dict | None) -> bool:
+	"""The row links to one valid source assignment with the same user, routine and date."""
+	if ctx is None:
+		return False
+	_index_ids(ctx)
+	a = ctx["assignments"].get(r.get("routine_activity_id"))
+	return (
+		a is not None and a.format_ok and a.assigned_date is not None
+		and (r.get("user_id"), r.get("routine_id"), r.get("routine_delivery_date")) == (a.user_id, a.routine_code, a.assigned_date.isoformat())
+	)
+
+
+def _is_measure_row(r: dict, roles: set[str], ctx: dict | None) -> bool:
+	"""Rows the measurement check looks at: any marker in the row, the routine named in the row,
+	or the routine of the source assignment."""
+	if r["behavior_type"] == "measure" or "manual" in roles or r["reason_code"].split("|")[0] in MEASURE_REASONS:
+		return True
+	if ctx is None:
+		return False
+	_index_ids(ctx)
+	catalog = ctx["dataset"].catalog
+	codes = {r.get("routine_id")} | ctx["routines_by_id"].get(r.get("routine_activity_id"), set())
+	return any(isinstance(catalog.get(c), dict) and catalog[c].get("behavior_type") == "measure" for c in codes)
+
+
 def run_checks(
 	rows: list[dict],
 	audits: dict[tuple[str, str], dict],
@@ -212,16 +329,28 @@ def run_checks(
 	quality_rows: list[dict] | None = None,
 	quality_audit: dict | None = None,
 	pattern_rows: list[dict] | None = None,
+	dataset=None,
+	run_id: str | None = None,
 ) -> dict[str, int]:
+	"""Count every safety-check violation (plan 7.3).
+
+	``dataset`` (the input data of the run) and ``run_id`` (the run being checked) are needed to
+	find measurement routines and recheck their ``use`` rows. Without either, the measurement
+	check cannot run and counts 1, so the run is not used; ``run_scoring`` always passes both.
+	"""
 	out = dict.fromkeys(CHECKS, 0)
+	ctx = _measure_context(dataset, run_id)
+	out["measure_use_without_ok_record"] += int(ctx is None)
+	quality = _quality_index(quality_rows)
 	for r in rows:
 		rid = r["routine_activity_id"]
 		target = date.fromisoformat(r["routine_delivery_date"]) if r["routine_delivery_date"] else None
 		evaluated = parse_ts(r["evaluated_at"])
 		audit = audits.get((rid, r["evaluated_at"]))
 		looked_at_steps = r["step_granularity"] == "snapshot"
-		complete = _audit_complete(audit, r)
-		if looked_at_steps and not complete:
+		measured = r["reason_code"].split("|")[0] in MEASURE_REASONS
+		complete = _audit_complete(audit, r) and (not measured or isinstance(audit.get("measure_records"), list))
+		if (looked_at_steps or measured) and not complete:
 			out["audit_missing"] += 1
 		# compare whatever well-typed values the audit holds, complete or not
 		audit = audit if isinstance(audit, dict) else {}
@@ -240,6 +369,13 @@ def run_checks(
 		# step-only evidence may give use only through the strong-support rule of a Y answer
 		out["step_use_without_strong_support"] += int(
 			r["final_decision"] == "use" and roles <= {"step"} and not _strong_row(r, audit)
+		)
+		# a use must link to one valid source assignment (a row behind a blank, repeated or unknown
+		# id cannot be classified safely); a measurement use must also pass the 6.3 recheck
+		out["measure_use_without_ok_record"] += int(
+			r["final_decision"] == "use" and ctx is not None and (
+				not _linked(r, ctx) or (_is_measure_row(r, roles, ctx) and not _measure_use_ok(r, audit, quality, ctx, active))
+			)
 		)
 		out["summary_raised_label"] += int(summary.rank(r["final_decision"]) > summary.rank(r["scoring_label"]))
 		out["non_step_exercise_scored"] += int(r["target_domain"] == "exercise" and r["behavior_type"] not in STEP_TYPES and scored)

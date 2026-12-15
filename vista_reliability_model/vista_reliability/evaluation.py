@@ -198,13 +198,17 @@ def _f(x) -> float | None:
 
 
 def evaluation_rows(ds: Dataset, v1_latest: list[dict], truth: dict, users: dict, active: set[str]) -> list[dict]:
-	"""One row per answered exercise assignment with the three models side by side."""
+	"""One row per answered exercise assignment with the three models side by side.
+
+	Measurement-rule rows (plan 6.3) are kept from every domain and flagged ``measure``;
+	``model_metrics`` reports them apart so they never enter the walking metrics."""
 	idx = _index(ds)
 	by_id = {a.routine_activity_id: a for a in ds.assignments}
 	out = []
 	for r in v1_latest:
 		a = by_id.get(r["routine_activity_id"])
-		if a is None or r["target_domain"] != "exercise" or r["completion_answer_parsed"] not in ("Y", "N"):
+		measure = r["behavior_type"] == "measure"
+		if a is None or (r["target_domain"] != "exercise" and not measure) or r["completion_answer_parsed"] not in ("Y", "N"):
 			continue
 		t = truth.get(a.routine_activity_id, {})
 		u = users.get(a.user_id, {})
@@ -219,7 +223,7 @@ def evaluation_rows(ds: Dataset, v1_latest: list[dict], truth: dict, users: dict
 		out.append({
 			"routine_activity_id": a.routine_activity_id, "user_id": a.user_id,
 			"answer": r["completion_answer_parsed"], "did": did, "correct": r["completion_answer_parsed"] == did,
-			"walk": walk, "answer_type": u.get("answer_type", ""), "app_open_type": u.get("app_open_type", ""),
+			"walk": walk, "measure": measure, "answer_type": u.get("answer_type", ""), "app_open_type": u.get("app_open_type", ""),
 			"phone_carry_type": u.get("phone_carry_type", ""),
 			"v1_label": r["final_decision"], "v1_score": _f(r["reliability_score"]), "v1_scored": r["score_eligible_yn"] == "Y",
 			"v1_reason": r["reason_code"], "v1_conf": _f(r["confidence"]), "v1_tight": r["tight_window_yn"] == "Y",
@@ -287,11 +291,18 @@ def walk_y_auc(rows: list[dict], score_key: str, both: tuple[str, ...]) -> float
 
 
 def model_metrics(rows: list[dict], m: str) -> dict:
-	"""Plan 7.2 metrics for model ``m`` (v1 / v0 / r) over the evaluation set."""
+	"""Plan 7.2 metrics for model ``m`` (v1 / v0 / r) over the evaluation set.
+
+	Measurement-rule rows have their own metrics (``measure_*``); every other metric is
+	over the exercise rows only. ``use_rate`` / ``use_agreement`` count walking rows only.
+	"""
+	measure = [r for r in rows if r.get("measure")]
+	rows = [r for r in rows if not r.get("measure")]
 	n = len(rows)
 	usable = [r for r in rows if r[f"{m}_label"] in USABLE]
-	use_only = [r for r in rows if r[f"{m}_label"] == "use"]
 	walk = [r for r in rows if r["walk"]]
+	use_only = [r for r in walk if r[f"{m}_label"] == "use"]
+	measure_use = [r for r in measure if r[f"{m}_label"] == "use"]
 	y_use = [r for r in usable if r["answer"] == "Y"]
 	false_y = [r for r in rows if r["answer"] == "Y" and r["did"] == "N"]
 	true_y = [r for r in rows if r["answer"] == "Y" and r["did"] == "Y"]
@@ -303,9 +314,13 @@ def model_metrics(rows: list[dict], m: str) -> dict:
 		"scored_rate": _div(sum(r[f"{m}_scored"] for r in rows), n),
 		"usable_rate": _div(len(usable), n),
 		"usable_agreement": _div(sum(r["correct"] for r in usable), len(usable)),
-		# use alone (strong step support, plan 6.1): target 95% right
+		# use alone of walking rows (strong step support, plan 6.1): target 95% right
 		"use_rate": _div(len(use_only), n),
 		"use_agreement": _div(sum(r["correct"] for r in use_only), len(use_only)),
+		# measurement rule (plan 6.3), any domain; none in the current data
+		"measure_answers": len(measure),
+		"measure_use_rate": _div(len(measure_use), len(measure)),
+		"measure_use_agreement": _div(sum(r["correct"] for r in measure_use), len(measure_use)),
 		"walk_y_use_rate": _div(
 			sum(r[f"{m}_label"] == "use" for r in walk if r["answer"] == "Y"), sum(r["answer"] == "Y" for r in walk)
 		),
